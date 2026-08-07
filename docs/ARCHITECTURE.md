@@ -120,8 +120,17 @@ the separate USB serial monitor at 115200 baud.
 | Musical keys | Note On / Note Off | 1 |
 | Joystick | Pitch Bend | 1 |
 | Modulation potentiometer | CC 1 | 1 |
-| Encoders | Relative CC | 1 |
-| Function and transport buttons | CC 0 or 127 | 2 |
+| Encoders | Relative CC (`0x01` / `0x41`) | 16 (private panel protocol) |
+| Function and transport buttons | CC 0 or 127 | 16 (private panel protocol) |
+
+The master UART parser is explicitly configured for 2,000,000 baud. It consumes
+channel 16 before the normal instrument routing, preventing panel controls from
+changing Dexed 2 parameters accidentally. Notes, pitch bend and modulation remain
+ordinary channel 1 MIDI messages.
+
+The keyboard also transmits standard MIDI Active Sensing every 300 ms. Joystick
+and modulation values are repeated every second, so master/slave boot order does
+not leave the master with stale controller state.
 
 ## Boot and operating sequence
 

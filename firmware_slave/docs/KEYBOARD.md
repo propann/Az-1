@@ -23,13 +23,16 @@ Do not change these assignments without a matching wiring revision.
 ## MIDI routing
 
 - note keys (matrix rows 3 and 4): channel 1;
-- transport and function buttons (rows 0 to 2): CC on channel 2;
-- encoders: relative CC values on channel 1;
+- transport, function buttons and encoders: private Totem panel protocol on
+  channel 16 (consumed by the master before normal synth routing);
 - joystick: pitch bend on channel 1;
 - modulation potentiometer: CC 1 on channel 1.
 
 Serial1 carries raw MIDI bytes only. Human-readable diagnostics use the USB
 serial monitor at 115200 baud, so text cannot corrupt the master MIDI stream.
+The slave emits MIDI Active Sensing every 300 ms and refreshes joystick and
+modulation state every second. This makes the link recover automatically when
+the master finishes booting after the keyboard or either Teensy is restarted.
 
 ## Keyboard safeguards
 
@@ -51,10 +54,14 @@ its integrated button also selects that branch.
 
 | Encoder | Branch | Relative MIDI CC | Purpose |
 | --- | --- | --- | --- |
-| 1 | Performance | 74 | Performance parameters and octave status |
-| 2 | Sound | 71 | Sound shaping |
-| 3 | Sequencer | 91 | Sequencer controls |
-| 4 | System | 7 | System/menu controls; long press exits DAW |
+| 1 | Performance | 74 | Selected Dexed filter cutoff; CTRL + turn changes octave |
+| 2 | Sound | 71 | Selected Dexed filter resonance |
+| 3 | Sequencer | 91 | Selected Dexed reverb send |
+| 4 | System | 7 | Selected Dexed volume; long press exits DAW |
+
+The encoder wire format is signed-binary relative MIDI (`0x01` = +1,
+`0x41` = -1). The master converts each step from the current parameter value,
+so turning an encoder never jumps directly to 1 or 65.
 
 The branches are intentionally lightweight on the slave: the master remains the
 source of truth for synthesis and sequencing parameters.

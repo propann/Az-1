@@ -122,14 +122,21 @@ HardwareSerial &masterSerial = Serial1;      // Lien physique vers le Maître
 
 // --- MIDI OUT (USB + Serial1) ---
 constexpr uint8_t MIDI_CH_NOTES = 1;   // Canal pour les notes
-constexpr uint8_t MIDI_CH_CC    = 2;   // Canal pour transport/CC
-constexpr uint8_t MIDI_CH_ENC   = 1;   // Canal pour encodeurs
+// Canal interne reserve au panneau Totem. Le maitre l'intercepte avant le
+// routage vers les moteurs de synthese (le canal 2 appartient au Dexed 2).
+constexpr uint8_t MIDI_CH_PANEL = 16;
+constexpr uint8_t MIDI_CH_CC    = MIDI_CH_PANEL;
+constexpr uint8_t MIDI_CH_ENC   = MIDI_CH_PANEL;
 constexpr uint8_t MIDI_VEL_DEFAULT = 100;
 
 int lastJoy = -1;
 int lastMod = -1;
 int joystickCenter = 512;
 constexpr int JOYSTICK_DEADZONE = 14;
+constexpr unsigned long MIDI_HEARTBEAT_INTERVAL_MS = 300;
+constexpr unsigned long MIDI_STATE_REFRESH_MS = 1000;
+unsigned long lastMidiHeartbeatAt = 0;
+unsigned long lastMidiStateRefreshAt = 0;
 
 inline void sendNote(bool pressed, uint8_t note) {
     uint8_t status = (pressed ? 0x90 : 0x80) | (MIDI_CH_NOTES - 1);
@@ -146,7 +153,7 @@ inline void sendCC(uint8_t cc, uint8_t val, uint8_t ch) {
 
 inline void sendCCRelative(uint8_t cc, int delta, uint8_t ch) {
     if (delta == 0) return;
-    uint8_t val = delta > 0 ? 0x01 : 0x41; // two's complement relative
+    uint8_t val = delta > 0 ? 0x01 : 0x41; // relatif signe/binaire: +1 / -1
     sendCC(cc, val, ch);
 }
 
@@ -436,10 +443,20 @@ void setup() {
 }
 
 void loop() {
+    const unsigned long now = millis();
+    if (now - lastMidiHeartbeatAt >= MIDI_HEARTBEAT_INTERVAL_MS) {
+        // Standard MIDI Active Sensing byte: safe between any MIDI messages and
+        // useful for confirming that the one-wire internal link is alive.
+        masterSerial.write(0xFE);
+        lastMidiHeartbeatAt = now;
+    }
+    const bool refreshMidiState = (now - lastMidiStateRefreshAt >= MIDI_STATE_REFRESH_MS);
+    if (refreshMidiState) lastMidiStateRefreshAt = now;
+
     // Envoi continu des axes même hors test
     int joyNow = analogRead(JOYSTICK_X_PIN);
     if (abs(joyNow - joystickCenter) <= JOYSTICK_DEADZONE) joyNow = joystickCenter;
-    if (lastJoy < 0 || abs(joyNow - lastJoy) > 8) {
+    if (refreshMidiState || lastJoy < 0 || abs(joyNow - lastJoy) > 8) {
         lastJoy = joyNow;
         uint16_t bend;
         if (joyNow == joystickCenter) bend = 8192;
@@ -448,7 +465,7 @@ void loop() {
         sendPitchBend(bend, MIDI_CH_NOTES);
     }
     int modNow = analogRead(VOLUME_POT_PIN);
-    if (lastMod < 0 || abs(modNow - lastMod) > 8) {
+    if (refreshMidiState || lastMod < 0 || abs(modNow - lastMod) > 8) {
         lastMod = modNow;
         uint8_t ccVal = map(modNow, 0, 1023, 0, 127);
         sendCC(1, ccVal, MIDI_CH_NOTES);

@@ -34,6 +34,9 @@ struct MicroDexedSettings : public midi::DefaultSettings
 {
   static const unsigned SysExMaxSize = 4104; // Accept SysEx messages up to 1024 bytes long.
   static const bool Use1ByteParsing = false;  //seems to improve rapid MIDI input from ARPs etc.
+  // Totem uses a direct Teensy-to-Teensy UART link, not a 5-pin DIN interface.
+  // This must match firmware_slave's Serial1 speed.
+  static const long BaudRate = 2000000;
 };
 
 #ifdef MIDI_DEVICE_DIN

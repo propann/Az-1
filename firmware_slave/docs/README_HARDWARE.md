@@ -29,8 +29,11 @@ Hacks : Pin1→16, Pin0→17, Pin14→33. Pinout reflété dans `config.h`.
 ## Interaction firmware (rappel)
 - Menu : navigation par encodeur 3, validation par clic court sur Row0/Col13 (btn enc3), sortie des modes Test/Info par appui long sur la même touche.
 - Test mode : affiche Row/Col/Pin/CC+nom et log série, joystick sur écran gauche, encoders sur écran droit.
-- Liaison Maître : Serial1 à 2 Mbaud, handshake READY/ACK non bloquant au boot.
+- Liaison Maître : MIDI brut sur Serial1 à 2 Mbaud. Aucun texte ni handshake
+  `READY/ACK` n'est injecté dans ce flux.
+- Présence : MIDI Active Sensing toutes les 300 ms.
+- Resynchronisation : joystick et modulation sont renvoyés chaque seconde.
 
 ## Fichiers clés
 - `src/slave/config.h` : définitions pins et CC.
-- `src/main.cpp` : logique menu/test/affichage + handshake maître.
+- `src/main.cpp` : logique menu/test/affichage et émission MIDI vers le maître.

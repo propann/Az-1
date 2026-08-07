@@ -17,6 +17,12 @@ pinout is fixed; compatibility improvements are implemented in software.
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the complete two-Teensy
 architecture, connection contract, flashing procedure and troubleshooting guide.
 
+Project tracking:
+
+- [`docs/STATUS.md`](docs/STATUS.md): current implementation, validation status
+  and remaining hardware tests;
+- [`CHANGELOG.md`](CHANGELOG.md): chronological record of project changes.
+
 ## Build
 
 PlatformIO is required. From the repository root:
@@ -41,7 +47,8 @@ the fixed Totem Easy-Wire hardware documented in
 ## Runtime overview
 
 The slave starts in a local menu. Select **START DAW** to enable continuous MIDI
-scanning. Notes are sent on channel 1; transport/control buttons use channel 2.
+scanning. Notes are sent on channel 1; panel controls use the private channel 16,
+which the master consumes before routing normal MIDI to the synth engines.
 USB MIDI and the 2 Mbaud Serial1 link are emitted in parallel. Hold the menu key
 (matrix Row 0 / Column 13) for 1.2 seconds to leave DAW mode safely; the firmware
 sends Note Off for every active note plus MIDI All Notes Off.
@@ -59,12 +66,15 @@ inside the normal playing scan so display traffic cannot delay note events.
 | `addon/` | SD-card content and presets |
 | `release/` | Prebuilt firmware images |
 | `doc/`, `stl/` | Manuals, hardware references and enclosure files |
+| `docs/STATUS.md` | Current progress and next validation steps |
+| `CHANGELOG.md` | Project change history |
 
-## Hardware limitation
+## Fixed keyboard hardware
 
-The firmware cannot add matrix diodes that are not present physically. Software
-debounce prevents contact bounce, but diode-less matrix ghosting may still limit
-some multi-key combinations. See the keyboard document for the test procedure.
+The installed keyboard has one individual diode per switch. Software debounce
+handles contact bounce while the physical diodes permit normal polyphonic matrix
+scanning. The Totem wiring remains authoritative; see the keyboard document for
+the electrical and chord-validation procedure.
 
 ## Upstream MicroDexed-touch information
 

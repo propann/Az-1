@@ -4236,6 +4236,64 @@ void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
   inCtrl = constrain(inCtrl, 0, 127);
   inValue = constrain(inValue, 0, 127);
 
+  // Channel 16 is the private Totem panel protocol. Consume it before normal
+  // MIDI routing so panel buttons cannot alter a synth assigned to channel 16.
+  // Encoder values use signed-binary relative encoding (+1=0x01, -1=0x41).
+  static bool translatingTotemPanel = false;
+  if (!translatingTotemPanel && inChannel == 16)
+  {
+    if (inCtrl == 110 && inValue == 127) // PLAY
+      handleStart();
+    else if (inCtrl == 111 && inValue == 127) // STOP
+      handleStop();
+    else if (inCtrl == 109 && inValue == 127) // RECORD
+    {
+      seq.recording = !seq.recording;
+      seq.note_in = 0;
+    }
+    else if (inCtrl >= 20 && inCtrl <= 23) // four encoder push buttons
+    {
+      translatingTotemPanel = true;
+      handleControlChange(inChannel, inCtrl, inValue);
+      translatingTotemPanel = false;
+    }
+    else if ((inCtrl == 74 || inCtrl == 71 || inCtrl == 91 || inCtrl == 7) && inValue != 0)
+    {
+      const int8_t delta = (inValue & 0x40) ? -static_cast<int8_t>(inValue & 0x3f)
+                                             : static_cast<int8_t>(inValue & 0x3f);
+      const uint8_t instance = selected_instance_id;
+      uint8_t targetCC = 0;
+      int current = 0;
+
+      if (inCtrl == 74) // Performance: filter cutoff
+      {
+        targetCC = 104;
+        current = map(configuration.fx.filter_cutoff[instance], FILTER_CUTOFF_MIN, FILTER_CUTOFF_MAX, 0, 127);
+      }
+      else if (inCtrl == 71) // Sound: filter resonance
+      {
+        targetCC = 103;
+        current = map(configuration.fx.filter_resonance[instance], FILTER_RESONANCE_MIN, FILTER_RESONANCE_MAX, 0, 127);
+      }
+      else if (inCtrl == 91) // Sequencer branch: reverb send
+      {
+        targetCC = 91;
+        current = map(configuration.fx.reverb_send[instance], REVERB_SEND_MIN, REVERB_SEND_MAX, 0, 127);
+      }
+      else // System branch: selected Dexed volume
+      {
+        targetCC = 7;
+        current = map(configuration.dexed[instance].sound_intensity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 127);
+      }
+
+      translatingTotemPanel = true;
+      handleControlChange(configuration.dexed[instance].midi_channel, targetCC,
+                          constrain(current + delta, 0, 127));
+      translatingTotemPanel = false;
+    }
+    return;
+  }
+
   if (inCtrl == 115 && inValue == 127) // MIDI seq start/stop
   {
     // #ifdef DEBUG
