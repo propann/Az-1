@@ -55,9 +55,11 @@ bool prevState[ROW_COUNT][COL_COUNT] = {};
 bool rawState[ROW_COUNT][COL_COUNT] = {};
 unsigned long rawChangedAt[ROW_COUNT][COL_COUNT] = {};
 constexpr unsigned long KEY_DEBOUNCE_MS = 8;
-constexpr uint8_t NO_ACTIVE_NOTE = 0xFF;
-uint8_t activeNoteCount[128] = {};
-uint8_t keyActiveNote[ROW_COUNT][COL_COUNT];
+constexpr uint8_t MAX_KEY_VOICES = 8;
+struct MidiVoice { uint8_t note; uint8_t channel; };
+uint8_t activeNoteCount[16][128] = {};
+MidiVoice keyVoices[ROW_COUNT][COL_COUNT][MAX_KEY_VOICES] = {};
+uint8_t keyVoiceCount[ROW_COUNT][COL_COUNT] = {};
 // Gestion de la touche unique (Row0/Col13) : clic court = entrer, appui long = sortir
 constexpr uint8_t KEY_ROW_MENU = 0;
 constexpr uint8_t KEY_COL_MENU = 13;
@@ -69,7 +71,22 @@ int8_t octaveShift = 0;
 constexpr int8_t MIN_OCTAVE_SHIFT = -4;
 constexpr int8_t MAX_OCTAVE_SHIFT = 4;
 
-MenuBranch activeBranch = BRANCH_PERFORMANCE;
+ControllerSettings controllerSettings = defaultControllerSettings();
+BranchMenuState branchMenus[4] = {{0, true}, {0, true}, {0, true}, {0, true}};
+unsigned long encoderButtonPressedAt[4] = {};
+bool encoderButtonHeld[4] = {};
+uint16_t pendingControllerActions = ACTION_NONE;
+constexpr unsigned long ENCODER_LONG_PRESS_MS = 700;
+constexpr uint8_t MAX_ARP_VOICES = 56;
+struct ArpVoice { bool active; uint8_t row; uint8_t col; MidiVoice voice; };
+ArpVoice arpVoices[MAX_ARP_VOICES] = {};
+int8_t arpCurrentSlot = -1;
+bool arpNoteIsOn = false;
+uint8_t arpCursor = 0;
+uint8_t previousArpMode = ARP_OFF;
+unsigned long arpStepAt = 0;
+unsigned long arpGateOffAt = 0;
+void clearArpeggiator();
 bool dawDisplayDirty = true;
 unsigned long lastDawDisplayAt = 0;
 constexpr unsigned long DAW_DISPLAY_INTERVAL_MS = 50;
@@ -129,7 +146,6 @@ constexpr uint8_t MIDI_CH_NOTES = 1;   // Canal pour les notes
 constexpr uint8_t MIDI_CH_PANEL = 16;
 constexpr uint8_t MIDI_CH_CC    = MIDI_CH_PANEL;
 constexpr uint8_t MIDI_CH_ENC   = MIDI_CH_PANEL;
-constexpr uint8_t MIDI_VEL_DEFAULT = 100;
 
 int lastJoy = -1;
 int lastMod = -1;
@@ -140,25 +156,28 @@ constexpr unsigned long MIDI_STATE_REFRESH_MS = 1000;
 unsigned long lastMidiHeartbeatAt = 0;
 unsigned long lastMidiStateRefreshAt = 0;
 
-inline void writeNoteMessage(bool pressed, uint8_t note) {
-    uint8_t status = (pressed ? 0x90 : 0x80) | (MIDI_CH_NOTES - 1);
-    masterSerial.write(status); masterSerial.write(note); masterSerial.write(pressed ? MIDI_VEL_DEFAULT : 0);
-    if (pressed) usbMIDI.sendNoteOn(note, MIDI_VEL_DEFAULT, MIDI_CH_NOTES);
-    else usbMIDI.sendNoteOff(note, 0, MIDI_CH_NOTES);
+inline void writeNoteMessage(bool pressed, uint8_t note, uint8_t channel) {
+    uint8_t status = (pressed ? 0x90 : 0x80) | (channel - 1);
+    masterSerial.write(status); masterSerial.write(note); masterSerial.write(pressed ? controllerSettings.velocity : 0);
+    if (pressed) usbMIDI.sendNoteOn(note, controllerSettings.velocity, channel);
+    else usbMIDI.sendNoteOff(note, 0, channel);
 }
 
-inline void sendNote(bool pressed, uint8_t note) {
+inline void sendNote(bool pressed, uint8_t note, uint8_t channel) {
+    channel = constrain(channel, 1, 16);
     if (pressed) {
-        if (activeNoteCount[note] < 0xFF) ++activeNoteCount[note];
-        writeNoteMessage(true, note);
+        if (activeNoteCount[channel - 1][note] < 0xFF) ++activeNoteCount[channel - 1][note];
+        uint8_t status = 0x90 | (channel - 1);
+        masterSerial.write(status); masterSerial.write(note); masterSerial.write(controllerSettings.velocity);
+        usbMIDI.sendNoteOn(note, controllerSettings.velocity, channel);
         return;
     }
 
-    if (activeNoteCount[note] == 0) return;
-    --activeNoteCount[note];
+    if (activeNoteCount[channel - 1][note] == 0) return;
+    --activeNoteCount[channel - 1][note];
     // Deux touches physiques peuvent partager la meme note dans midiMap. La
     // note reste active tant que la derniere de ces touches n'est pas relachee.
-    if (activeNoteCount[note] == 0) writeNoteMessage(false, note);
+    if (activeNoteCount[channel - 1][note] == 0) writeNoteMessage(false, note, channel);
 }
 
 inline void sendCC(uint8_t cc, uint8_t val, uint8_t ch) {
@@ -181,14 +200,138 @@ inline void sendPitchBend(uint16_t bend, uint8_t ch) {
 }
 
 void allNotesOff() {
-    for (uint8_t note = 0; note < 128; ++note) {
-        if (activeNoteCount[note] > 0) writeNoteMessage(false, note);
-        activeNoteCount[note] = 0;
+    clearArpeggiator();
+    for (uint8_t channel = 1; channel <= 16; ++channel) {
+        for (uint8_t note = 0; note < 128; ++note) {
+            if (activeNoteCount[channel - 1][note] > 0) writeNoteMessage(false, note, channel);
+            activeNoteCount[channel - 1][note] = 0;
+        }
     }
     for (uint8_t row = 0; row < ROW_COUNT; ++row) {
-        for (uint8_t col = 0; col < COL_COUNT; ++col) keyActiveNote[row][col] = NO_ACTIVE_NOTE;
+        for (uint8_t col = 0; col < COL_COUNT; ++col) keyVoiceCount[row][col] = 0;
     }
     sendCC(123, 0, MIDI_CH_NOTES);
+}
+
+bool scaleContains(uint8_t pitchClass, uint8_t scaleMode) {
+    static const uint16_t masks[] = {
+        0x0FFF, // chromatic
+        0b101010110101, // major: 0, 2, 4, 5, 7, 9, 11
+        0b010110101101, // natural minor: 0, 2, 3, 5, 7, 8, 10
+        0b001010010101  // major pentatonic
+    };
+    return (masks[min(scaleMode, static_cast<uint8_t>(SCALE_PENTATONIC))] & (1u << pitchClass)) != 0;
+}
+
+uint8_t quantizeToScale(uint8_t note) {
+    if (controllerSettings.scaleMode == SCALE_OFF) return note;
+    for (uint8_t distance = 0; distance < 12; ++distance) {
+        const uint8_t candidate = note >= distance ? note - distance : 0;
+        const uint8_t relative = (candidate + 12 - controllerSettings.scaleRoot) % 12;
+        if (scaleContains(relative, controllerSettings.scaleMode)) return candidate;
+    }
+    return note;
+}
+
+uint8_t chordIntervals(uint8_t intervals[4]) {
+    intervals[0] = 0;
+    if (controllerSettings.chordMode == CHORD_OFF) return 1;
+    intervals[1] = controllerSettings.chordMode == CHORD_MINOR ? 3 : 4;
+    intervals[2] = 7;
+    if (controllerSettings.chordMode == CHORD_SEVENTH) {
+        intervals[3] = 10;
+        return 4;
+    }
+    return 3;
+}
+
+uint8_t noteChannels(uint8_t originalNote, uint8_t channels[2]) {
+    if (controllerSettings.playMode == PLAY_LAYER) {
+        channels[0] = 1; channels[1] = 2;
+        return 2;
+    }
+    channels[0] = controllerSettings.playMode == PLAY_SPLIT && originalNote >= controllerSettings.splitNote ? 2 : 1;
+    return 1;
+}
+
+void stopArpeggiatorNote() {
+    if (!arpNoteIsOn || arpCurrentSlot < 0) return;
+    const MidiVoice &voice = arpVoices[arpCurrentSlot].voice;
+    sendNote(false, voice.note, voice.channel);
+    arpNoteIsOn = false;
+    arpCurrentSlot = -1;
+}
+
+void clearArpeggiator() {
+    stopArpeggiatorNote();
+    for (uint8_t index = 0; index < MAX_ARP_VOICES; ++index) arpVoices[index].active = false;
+    arpCursor = 0;
+}
+
+void addArpeggiatorVoice(uint8_t row, uint8_t col, const MidiVoice &voice) {
+    bool hadVoices = false;
+    for (uint8_t index = 0; index < MAX_ARP_VOICES; ++index) hadVoices |= arpVoices[index].active;
+    for (uint8_t index = 0; index < MAX_ARP_VOICES; ++index) {
+        if (!arpVoices[index].active) {
+            arpVoices[index] = {true, row, col, voice};
+            if (!hadVoices) arpStepAt = millis() - ARP_RATES_MS[controllerSettings.arpRateIndex];
+            return;
+        }
+    }
+}
+
+void removeArpeggiatorKey(uint8_t row, uint8_t col) {
+    for (uint8_t index = 0; index < MAX_ARP_VOICES; ++index) {
+        if (arpVoices[index].active && arpVoices[index].row == row && arpVoices[index].col == col) {
+            if (arpCurrentSlot == static_cast<int8_t>(index)) stopArpeggiatorNote();
+            arpVoices[index].active = false;
+        }
+    }
+}
+
+void serviceArpeggiator() {
+    const unsigned long now = millis();
+    if (controllerSettings.arpMode != previousArpMode) {
+        clearArpeggiator();
+        previousArpMode = controllerSettings.arpMode;
+        arpStepAt = now;
+    }
+    if (controllerSettings.arpMode == ARP_OFF) return;
+
+    if (arpNoteIsOn && static_cast<long>(now - arpGateOffAt) >= 0) stopArpeggiatorNote();
+    const uint16_t rate = ARP_RATES_MS[controllerSettings.arpRateIndex];
+    if (now - arpStepAt < rate) return;
+    arpStepAt = now;
+
+    uint8_t slots[MAX_ARP_VOICES];
+    uint8_t count = 0;
+    for (uint8_t index = 0; index < MAX_ARP_VOICES; ++index)
+        if (arpVoices[index].active) slots[count++] = index;
+    if (count == 0) return;
+
+    for (uint8_t i = 1; i < count; ++i) {
+        const uint8_t candidate = slots[i];
+        int8_t j = i - 1;
+        while (j >= 0 && (arpVoices[slots[j]].voice.note > arpVoices[candidate].voice.note ||
+               (arpVoices[slots[j]].voice.note == arpVoices[candidate].voice.note &&
+                arpVoices[slots[j]].voice.channel > arpVoices[candidate].voice.channel))) {
+            slots[j + 1] = slots[j];
+            --j;
+        }
+        slots[j + 1] = candidate;
+    }
+
+    uint8_t selected = 0;
+    if (controllerSettings.arpMode == ARP_RANDOM) selected = random(count);
+    else {
+        selected = arpCursor++ % count;
+        if (controllerSettings.arpMode == ARP_DOWN) selected = count - 1 - selected;
+    }
+    arpCurrentSlot = slots[selected];
+    const MidiVoice &voice = arpVoices[arpCurrentSlot].voice;
+    sendNote(true, voice.note, voice.channel);
+    arpNoteIsOn = true;
+    arpGateOffAt = now + static_cast<unsigned long>(rate) * controllerSettings.arpGate / 100;
 }
 
 // ============================================================
@@ -252,13 +395,45 @@ void drawInfo() {
 // ============================================================
 // 4. LE TEST HARDWARE (SÉCURISÉ)
 // ============================================================
-void selectBranchForEncoderButton(uint8_t row, uint8_t col, bool pressed) {
-    if (!pressed || row != 0) return;
-    if (col == 9) activeBranch = BRANCH_PERFORMANCE;
-    else if (col == 10) activeBranch = BRANCH_SOUND;
-    else if (col == 12) activeBranch = BRANCH_SEQUENCER;
-    else if (col == 13) activeBranch = BRANCH_SYSTEM;
-    else return;
+int8_t encoderButtonIndex(uint8_t row, uint8_t col) {
+    if (row != 0) return -1;
+    if (col == 9) return 0;
+    if (col == 10) return 1;
+    if (col == 12) return 2;
+    if (col == 13) return 3;
+    return -1;
+}
+
+void handleEncoderButtonShort(uint8_t index) {
+    BranchMenuState &menu = branchMenus[index];
+    const bool wasEditing = menu.editing;
+    const uint8_t previousSustain = controllerSettings.sustainLatch;
+    pendingControllerActions |= activateBranchItem(index, menu, controllerSettings);
+
+    if (index == BRANCH_SYSTEM && menu.item == 1 && wasEditing && !menu.editing) {
+        const uint8_t selectedProfile = controllerSettings.profile;
+        allNotesOff();
+        loadControllerProfile(selectedProfile, controllerSettings);
+        controllerSettings.profile = selectedProfile;
+        octaveShift = controllerSettings.octave;
+    }
+    if (index == BRANCH_SOUND && menu.item == 4 &&
+        previousSustain != controllerSettings.sustainLatch) {
+        sendCC(64, controllerSettings.sustainLatch ? 127 : 0, 1);
+        if (controllerSettings.playMode != PLAY_NORMAL)
+            sendCC(64, controllerSettings.sustainLatch ? 127 : 0, 2);
+    }
+    dawDisplayDirty = true;
+}
+
+void handleEncoderButtonLong(uint8_t index) {
+    BranchMenuState &menu = branchMenus[index];
+    if (menu.editing || menu.item != 0) {
+        menu.item = 0;
+        menu.editing = false;
+    } else if (index == BRANCH_SYSTEM) {
+        pendingControllerActions |= ACTION_EXIT;
+    }
     dawDisplayDirty = true;
 }
 
@@ -267,8 +442,44 @@ void changeOctave(int8_t direction) {
     if (next == octaveShift) return;
     allNotesOff();
     octaveShift = next;
+    controllerSettings.octave = next;
     sendCC(OCTAVE_CHANGE, octaveShift - MIN_OCTAVE_SHIFT, MIDI_CH_CC);
-    activeBranch = BRANCH_PERFORMANCE;
+    dawDisplayDirty = true;
+}
+
+void processControllerActions() {
+    const uint16_t actions = pendingControllerActions;
+    pendingControllerActions = ACTION_NONE;
+    if (actions == ACTION_NONE) return;
+
+    if (actions & ACTION_PANIC) {
+        allNotesOff();
+        sendPitchBend(8192, 1);
+        sendCC(64, 0, 1);
+        sendCC(64, 0, 2);
+        sendCC(STOP_BUTTON, 127, MIDI_CH_PANEL);
+        sendCC(STOP_BUTTON, 0, MIDI_CH_PANEL);
+        controllerSettings.sustainLatch = 0;
+    }
+    if (actions & ACTION_PLAY) {
+        sendCC(PLAY_BUTTON, 127, MIDI_CH_PANEL);
+        sendCC(PLAY_BUTTON, 0, MIDI_CH_PANEL);
+    }
+    if (actions & ACTION_STOP) {
+        sendCC(STOP_BUTTON, 127, MIDI_CH_PANEL);
+        sendCC(STOP_BUTTON, 0, MIDI_CH_PANEL);
+    }
+    if (actions & ACTION_RECORD) {
+        sendCC(RECORD_BUTTON, 127, MIDI_CH_PANEL);
+        sendCC(RECORD_BUTTON, 0, MIDI_CH_PANEL);
+    }
+    if (actions & ACTION_SAVE) saveControllerProfile(controllerSettings);
+    if (actions & ACTION_EXIT) {
+        allNotesOff();
+        currentState = STATE_MENU;
+        keyMenuPressed = false;
+        drawMenu();
+    }
     dawDisplayDirty = true;
 }
 
@@ -276,20 +487,67 @@ void handleMatrixEvent(uint8_t row, uint8_t col, bool pressed) {
     const int code = midiMap[row][col];
     if (code == DUMMY) return;
 
-    if (row >= 3) {
+    const int8_t encoderIndex = encoderButtonIndex(row, col);
+    if (encoderIndex >= 0) {
         if (pressed) {
-            const uint8_t note = static_cast<uint8_t>(constrain(code + octaveShift * 12, 0, 127));
-            keyActiveNote[row][col] = note;
-            sendNote(true, note);
-        } else {
-            const uint8_t note = keyActiveNote[row][col];
-            if (note != NO_ACTIVE_NOTE) sendNote(false, note);
-            keyActiveNote[row][col] = NO_ACTIVE_NOTE;
+            encoderButtonHeld[encoderIndex] = true;
+            encoderButtonPressedAt[encoderIndex] = millis();
+        } else if (encoderButtonHeld[encoderIndex]) {
+            const unsigned long duration = millis() - encoderButtonPressedAt[encoderIndex];
+            encoderButtonHeld[encoderIndex] = false;
+            if (duration >= ENCODER_LONG_PRESS_MS) handleEncoderButtonLong(encoderIndex);
+            else handleEncoderButtonShort(encoderIndex);
         }
         return;
     }
 
-    selectBranchForEncoderButton(row, col, pressed);
+    if (row >= 3) {
+        if (pressed) {
+            keyVoiceCount[row][col] = 0;
+            const uint8_t root = quantizeToScale(static_cast<uint8_t>(constrain(code + octaveShift * 12, 0, 127)));
+            uint8_t intervals[4];
+            const uint8_t intervalCount = chordIntervals(intervals);
+            uint8_t channels[2];
+            const uint8_t channelCount = noteChannels(static_cast<uint8_t>(code), channels);
+            for (uint8_t channelIndex = 0; channelIndex < channelCount; ++channelIndex) {
+                for (uint8_t intervalIndex = 0; intervalIndex < intervalCount; ++intervalIndex) {
+                    if (keyVoiceCount[row][col] >= MAX_KEY_VOICES) break;
+                    const uint8_t note = static_cast<uint8_t>(constrain(root + intervals[intervalIndex], 0, 127));
+                    MidiVoice &voice = keyVoices[row][col][keyVoiceCount[row][col]++];
+                    voice.note = note;
+                    voice.channel = channels[channelIndex];
+                    if (controllerSettings.arpMode == ARP_OFF) sendNote(true, note, voice.channel);
+                    else addArpeggiatorVoice(row, col, voice);
+                }
+            }
+        } else {
+            removeArpeggiatorKey(row, col);
+            for (uint8_t index = 0; index < keyVoiceCount[row][col]; ++index) {
+                const MidiVoice &voice = keyVoices[row][col][index];
+                if (controllerSettings.arpMode == ARP_OFF) sendNote(false, voice.note, voice.channel);
+            }
+            keyVoiceCount[row][col] = 0;
+        }
+        return;
+    }
+
+    if (code == UNDO_BUTTON) {
+        if (pressed) {
+            allNotesOff();
+            const uint8_t profile = controllerSettings.profile;
+            loadControllerProfile(profile, controllerSettings);
+            controllerSettings.profile = profile;
+            octaveShift = controllerSettings.octave;
+            dawDisplayDirty = true;
+        }
+        return;
+    }
+    if (code == SAVE_BUTTON && pressed) saveControllerProfile(controllerSettings);
+    if (code == STOP_BUTTON && pressed && rawState[KEY_ROW_CONTROL][KEY_COL_CONTROL]) {
+        pendingControllerActions |= ACTION_PANIC;
+        return;
+    }
+
     sendCC(static_cast<uint8_t>(code), pressed ? 127 : 0, MIDI_CH_CC);
 }
 
@@ -298,7 +556,7 @@ void drawDawDashboard() {
     lastDawDisplayAt = millis();
     dawDisplayDirty = false;
 
-    drawDawBranchDashboard(leftEye, rightEye, activeBranch, octaveShift);
+    drawDawBranchDashboard(leftEye, rightEye, branchMenus, controllerSettings);
 }
 
 void scanMatrix(bool showDiagnostic) {
@@ -348,6 +606,16 @@ void scanMatrix(bool showDiagnostic) {
     }
 }
 
+void adjustControllerFeature(uint8_t branch, int delta) {
+    const ControllerSettings before = controllerSettings;
+    adjustBranchItem(branch, branchMenus[branch].item, delta, controllerSettings);
+    const bool noteMappingChanged = before.playMode != controllerSettings.playMode ||
+        before.splitNote != controllerSettings.splitNote || before.octave != controllerSettings.octave ||
+        before.scaleMode != controllerSettings.scaleMode || before.scaleRoot != controllerSettings.scaleRoot ||
+        before.chordMode != controllerSettings.chordMode || before.arpMode != controllerSettings.arpMode;
+    if (noteMappingChanged) allNotesOff();
+}
+
 void scanEncoders() {
     const long n1 = enc1.read();
     const long n2 = enc2.read();
@@ -356,12 +624,33 @@ void scanEncoders() {
     if (n1 != pos1) {
         const long delta = n1 - pos1;
         if (rawState[KEY_ROW_CONTROL][KEY_COL_CONTROL]) changeOctave(delta > 0 ? 1 : -1);
-        else sendCCRelative(74, delta, MIDI_CH_ENC);
-        pos1 = n1; activeBranch = BRANCH_PERFORMANCE; dawDisplayDirty = true;
+        else if (branchMenus[0].editing && branchMenus[0].item == 0) sendCCRelative(74, delta, MIDI_CH_ENC);
+        else if (branchMenus[0].editing) adjustControllerFeature(0, delta);
+        else selectBranchItem(branchMenus[0], delta, BRANCH_ITEM_COUNTS[0]);
+        octaveShift = controllerSettings.octave;
+        pos1 = n1; dawDisplayDirty = true;
     }
-    if (n2 != pos2) { sendCCRelative(71, n2 - pos2, MIDI_CH_ENC); pos2 = n2; activeBranch = BRANCH_SOUND; dawDisplayDirty = true; }
-    if (n3 != pos3) { sendCCRelative(91, n3 - pos3, MIDI_CH_ENC); pos3 = n3; activeBranch = BRANCH_SEQUENCER; dawDisplayDirty = true; }
-    if (n4 != pos4) { sendCCRelative(7, n4 - pos4, MIDI_CH_ENC); pos4 = n4; activeBranch = BRANCH_SYSTEM; dawDisplayDirty = true; }
+    if (n2 != pos2) {
+        const long delta = n2 - pos2;
+        if (branchMenus[1].editing && branchMenus[1].item == 0) sendCCRelative(71, delta, MIDI_CH_ENC);
+        else if (branchMenus[1].editing) adjustControllerFeature(1, delta);
+        else selectBranchItem(branchMenus[1], delta, BRANCH_ITEM_COUNTS[1]);
+        pos2 = n2; dawDisplayDirty = true;
+    }
+    if (n3 != pos3) {
+        const long delta = n3 - pos3;
+        if (branchMenus[2].editing && branchMenus[2].item == 0) sendCCRelative(91, delta, MIDI_CH_ENC);
+        else if (branchMenus[2].editing) adjustControllerFeature(2, delta);
+        else selectBranchItem(branchMenus[2], delta, BRANCH_ITEM_COUNTS[2]);
+        pos3 = n3; dawDisplayDirty = true;
+    }
+    if (n4 != pos4) {
+        const long delta = n4 - pos4;
+        if (branchMenus[3].editing && branchMenus[3].item == 0) sendCCRelative(7, delta, MIDI_CH_ENC);
+        else if (branchMenus[3].editing) adjustControllerFeature(3, delta);
+        else selectBranchItem(branchMenus[3], delta, BRANCH_ITEM_COUNTS[3]);
+        pos4 = n4; dawDisplayDirty = true;
+    }
 }
 
 void runHardwareTest() {
@@ -446,6 +735,8 @@ void setup() {
     // stream. USB MIDI remains available when the master is disconnected.
     Serial.println("[MASTER] Serial1 MIDI ready");
     // --- FIN INTEGRATION ---
+    loadControllerProfile(0, controllerSettings);
+    octaveShift = controllerSettings.octave;
     pinMode(JOYSTICK_X_PIN, INPUT);
     long centerAccumulator = 0;
     for (uint8_t i = 0; i < 32; ++i) {
@@ -459,7 +750,7 @@ void setup() {
     for (uint8_t r = 0; r < ROW_COUNT; ++r) {
         pinMode(rowPins[r], OUTPUT);
         digitalWrite(rowPins[r], HIGH);
-        for (uint8_t c = 0; c < COL_COUNT; ++c) keyActiveNote[r][c] = NO_ACTIVE_NOTE;
+        for (uint8_t c = 0; c < COL_COUNT; ++c) keyVoiceCount[r][c] = 0;
     }
     
     // Ecrans Init
@@ -469,7 +760,12 @@ void setup() {
     // Avoid a spurious encoder event on the first loop.
     pos1 = enc1.read(); pos2 = enc2.read(); pos3 = enc3.read(); pos4 = enc4.read();
     
-    drawMenu();
+    if (controllerSettings.autoStart) {
+        currentState = STATE_DAW;
+        dawDisplayDirty = true;
+    } else {
+        drawMenu();
+    }
 }
 
 void loop() {
@@ -485,20 +781,22 @@ void loop() {
 
     // Envoi continu des axes même hors test
     int joyNow = analogRead(JOYSTICK_X_PIN);
-    if (abs(joyNow - joystickCenter) <= JOYSTICK_DEADZONE) joyNow = joystickCenter;
+    if (abs(joyNow - joystickCenter) <= controllerSettings.joystickDeadzone) joyNow = joystickCenter;
     if (refreshMidiState || lastJoy < 0 || abs(joyNow - lastJoy) > 8) {
         lastJoy = joyNow;
         uint16_t bend;
         if (joyNow == joystickCenter) bend = 8192;
-        else if (joyNow < joystickCenter) bend = map(joyNow, 0, joystickCenter - JOYSTICK_DEADZONE, 16383, 8192);
-        else bend = map(joyNow, joystickCenter + JOYSTICK_DEADZONE, 1023, 8192, 0);
+        else if (joyNow < joystickCenter) bend = map(joyNow, 0, joystickCenter - controllerSettings.joystickDeadzone, 16383, 8192);
+        else bend = map(joyNow, joystickCenter + controllerSettings.joystickDeadzone, 1023, 8192, 0);
         sendPitchBend(bend, MIDI_CH_NOTES);
+        if (controllerSettings.playMode != PLAY_NORMAL) sendPitchBend(bend, 2);
     }
     int modNow = analogRead(VOLUME_POT_PIN);
     if (refreshMidiState || lastMod < 0 || abs(modNow - lastMod) > 8) {
         lastMod = modNow;
         uint8_t ccVal = map(modNow, 0, 1023, 0, 127);
         sendCC(1, ccVal, MIDI_CH_NOTES);
+        if (controllerSettings.playMode != PLAY_NORMAL) sendCC(1, ccVal, 2);
     }
     
     // --- MODE MENU ---
@@ -568,20 +866,9 @@ void loop() {
     else if (currentState == STATE_DAW) {
         scanMatrix(false);
         scanEncoders();
-        drawDawDashboard();
-        const bool menuPressed = prevState[KEY_ROW_MENU][KEY_COL_MENU];
-        if (menuPressed && !keyMenuPressed) {
-            keyMenuPressed = true;
-            keyMenuPressStart = millis();
-        }
-        if (menuPressed && keyMenuPressed && (millis() - keyMenuPressStart) >= 1200) {
-            sendCC(static_cast<uint8_t>(midiMap[KEY_ROW_MENU][KEY_COL_MENU]), 0, MIDI_CH_CC);
-            allNotesOff();
-            keyMenuPressed = false;
-            currentState = STATE_MENU;
-            drawMenu();
-        }
-        if (!menuPressed) keyMenuPressed = false;
+        serviceArpeggiator();
+        processControllerActions();
+        if (currentState == STATE_DAW) drawDawDashboard();
     }
 
     // --- MODE INFO ---

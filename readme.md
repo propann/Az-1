@@ -24,6 +24,7 @@ ont été harmonisés.
 - [Index de la documentation](docs/README.md)
 - [Architecture détaillée](docs/ARCHITECTURE.md)
 - [Critères de qualité du contrôleur](docs/CONTROLLER_QUALITY.md)
+- [Fonctions et menus du contrôleur](docs/CONTROLLER_FEATURES.md)
 - [Registre des idées mises en attente](docs/IDEES.md)
 - [Documentation du clavier](firmware_slave/docs/KEYBOARD.md)
 - [Câblage matériel du contrôleur](firmware_slave/docs/README_HARDWARE.md)

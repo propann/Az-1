@@ -48,16 +48,21 @@ the master finishes booting after the keyboard or either Teensy is restarted.
 
 ## Four encoder menu branches
 
-Each EC11 rotary encoder owns one logical branch. Rotating an encoder selects
-its branch, sends its relative MIDI CC and refreshes the OLED dashboard. Pressing
-its integrated button also selects that branch.
+The left OLED displays encoders 1 and 2. The right OLED displays encoders 3 and
+4. Each encoder has an independent menu and keeps its direct parameter as item
+zero.
 
-| Encoder | Branch | Relative MIDI CC | Purpose |
+| Encoder | Branch | Direct relative CC | Direct purpose |
 | --- | --- | --- | --- |
-| 1 | Performance | 74 | Selected Dexed filter cutoff; CTRL + turn changes octave |
+| 1 | Performance | 74 | Selected Dexed filter cutoff |
 | 2 | Sound | 71 | Selected Dexed filter resonance |
 | 3 | Sequencer | 91 | Selected Dexed reverb send |
-| 4 | System | 7 | Selected Dexed volume; long press exits DAW |
+| 4 | System | 7 | Selected Dexed volume |
+
+A short press enters or validates. A long press returns to the direct parameter.
+A second long press on encoder 4 while already on its direct parameter exits DAW
+mode. The complete menu is documented in
+[`../../docs/CONTROLLER_FEATURES.md`](../../docs/CONTROLLER_FEATURES.md).
 
 The encoder wire format is signed-binary relative MIDI (`0x01` = +1,
 `0x41` = -1). The master converts each step from the current parameter value,
@@ -81,8 +86,8 @@ every transposition change.
    serial monitor.
 4. **Info:** local firmware information.
 
-Hold Row 0 / Column 13 for 1.2 seconds in DAW mode, or 0.8 seconds in diagnostic
-mode, to return to the menu.
+In DAW mode, long-press encoder 4 to return to its direct volume page, then
+long-press it again to leave DAW. Diagnostic mode retains its 0.8 second exit.
 
 ## Validation checklist
 

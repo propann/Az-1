@@ -4251,6 +4251,22 @@ void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
       seq.recording = !seq.recording;
       seq.note_in = 0;
     }
+    else if (inValue == 127 && (inCtrl == 25 || inCtrl == 26 || inCtrl == 85 ||
+             inCtrl == 86 || inCtrl == 88 || inCtrl == 89 || inCtrl == 90 ||
+             inCtrl == 102 || (inCtrl >= 103 && inCtrl <= 108)))
+    {
+      // Dedicated Az-1 page shortcuts. They only change the master UI; the
+      // release event is consumed below and never reaches a synth engine.
+      if (inCtrl == 25) LCDML.OTHER_jumpToFunc(UI_func_seq_settings);       // TEMPO
+      else if (inCtrl == 26) LCDML.OTHER_jumpToFunc(UI_func_save_performance); // SAVE
+      else if (inCtrl == 85) LCDML.OTHER_jumpToFunc(UI_func_system_settings);  // SETTINGS
+      else if (inCtrl == 86 || (inCtrl >= 106 && inCtrl <= 108))
+        LCDML.OTHER_jumpToFunc(UI_func_seq_pattern_editor);                // TRACKS / edit
+      else if (inCtrl == 88) LCDML.OTHER_jumpToFunc(UI_func_mixer);        // MIXER
+      else if (inCtrl == 89) LCDML.OTHER_jumpToFunc(UI_func_voice_select); // PLUGINS
+      else if (inCtrl == 90) LCDML.OTHER_jumpToFunc(UI_func_dexed_controllers); // MODIFIERS
+      else LCDML.OTHER_jumpToFunc(UI_func_livesequencer);                  // SEQ / LOOP
+    }
     else if (inCtrl >= 20 && inCtrl <= 23) // four encoder push buttons
     {
       translatingAz1Panel = true;

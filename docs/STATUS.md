@@ -30,10 +30,14 @@ avec les deux Teensy flashés.
 - resynchronisation joystick/modulation toutes les secondes ;
 - anti-rebond indépendant de 8 ms et suivi des notes actives ;
 - All Notes Off lors de la sortie du mode DAW ;
-- quatre branches d'écran, une par encodeur.
+- quatre branches d'écran, une par encodeur ;
 - scanner natif à 600 MHz sans logs dans le chemin musical ;
 - suivi robuste des notes dupliquées et des changements d'octave ;
 - conservation de l'amplitude des rotations rapides d'encodeur.
+- menus court/long, quatre profils EEPROM et démarrage automatique ;
+- vélocité fixe, split, layer, gammes, accords, sustain et arpégiateur ;
+- raccourcis des boutons physiques vers les pages du maître ;
+- Panic sur CONTROL + STOP.
 
 ## Matériel immuable
 

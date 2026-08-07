@@ -2,6 +2,7 @@
 #define AZ1_MENU_UI_H
 
 #include <U8g2lib.h>
+#include "controller_features.h"
 
 enum MenuBranch : uint8_t {
     BRANCH_PERFORMANCE,
@@ -10,24 +11,34 @@ enum MenuBranch : uint8_t {
     BRANCH_SYSTEM
 };
 
+inline void drawEncoderBranch(U8G2 &display, uint8_t branch, uint8_t encoder,
+                              uint8_t y, const BranchMenuState &menu,
+                              const ControllerSettings &settings) {
+    char value[16];
+    branchItemValue(value, sizeof(value), branch, menu.item, settings);
+    display.setFont(u8g2_font_5x8_tr);
+    display.setCursor(0, y + 8);
+    display.print(menu.editing ? "*" : ">");
+    display.print("E"); display.print(encoder); display.print(" ");
+    display.print(branchItemName(branch, menu.item));
+    display.setFont(u8g2_font_6x12_tr);
+    display.setCursor(8, y + 23);
+    display.print(value);
+}
+
 inline void drawDawBranchDashboard(U8G2 &leftEye, U8G2 &rightEye,
-                                   MenuBranch activeBranch, int8_t octaveShift) {
+                                   const BranchMenuState menus[4],
+                                   const ControllerSettings &settings) {
     leftEye.clearBuffer();
-    leftEye.setFont(u8g2_font_6x12_tr);
-    leftEye.drawStr(0, 11, "ENC1 PERFORMANCE");
-    leftEye.setCursor(0, 28); leftEye.print(activeBranch == BRANCH_PERFORMANCE ? "> " : "  ");
-    leftEye.print("OCTAVE "); if (octaveShift >= 0) leftEye.print('+'); leftEye.print(octaveShift);
-    leftEye.drawStr(0, 47, "ENC2 SOUND");
-    leftEye.drawStr(0, 62, "CC74 / CC71");
+    drawEncoderBranch(leftEye, BRANCH_PERFORMANCE, 1, 0, menus[0], settings);
+    leftEye.drawHLine(0, 31, 128);
+    drawEncoderBranch(leftEye, BRANCH_SOUND, 2, 32, menus[1], settings);
     leftEye.sendBuffer();
 
     rightEye.clearBuffer();
-    rightEye.setFont(u8g2_font_6x12_tr);
-    rightEye.drawStr(0, 11, "ENC3 SEQUENCER");
-    rightEye.drawStr(0, 28, "CC91");
-    rightEye.drawStr(0, 47, "ENC4 SYSTEM");
-    rightEye.setCursor(0, 62);
-    rightEye.print(activeBranch == BRANCH_SYSTEM ? "> HOLD: MENU" : "  HOLD: MENU");
+    drawEncoderBranch(rightEye, BRANCH_SEQUENCER, 3, 0, menus[2], settings);
+    rightEye.drawHLine(0, 31, 128);
+    drawEncoderBranch(rightEye, BRANCH_SYSTEM, 4, 32, menus[3], settings);
     rightEye.sendBuffer();
 }
 

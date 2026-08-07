@@ -8,7 +8,7 @@ const int HORIZONTAL_PB_PIN = A15; // Joystick (Pin 15)
 const int JOYSTICK_X_PIN = A15;    // alias pour cohérence du code
 const int VOLUME_POT_PIN = A0;     // Potentiomètre volume (A0)
 
-// Encodeurs (Pins Standard LMN-3 - Ne pas toucher)
+// Encodeurs : câblage physique Az-1 figé — ne pas modifier ces broches.
 const int ENCODER_1 = 3;
 const int ENCODER_2 = 9;
 const int ENCODER_3 = 14;

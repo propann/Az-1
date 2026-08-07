@@ -26,6 +26,14 @@ du code tiers reste dans les répertoires concernés.
 
 ### Ajouté
 
+- menus OLED complets pour les quatre encodeurs avec entrée courte et retour long ;
+- modes split et layer sur les deux moteurs Dexed ;
+- vélocité fixe, quantification de gamme, accords et sustain logiciel ;
+- arpégiateur UP, DOWN et RANDOM avec réglage de vitesse et de gate ;
+- quatre profils EEPROM, auto-start, réglage de zone morte et restauration UNDO ;
+- raccourcis des boutons du panneau vers les pages du maître ;
+- Panic complet via CONTROL + STOP ;
+- documentation détaillée des fonctions du contrôleur ;
 - critères professionnels de qualité et de validation du contrôleur ;
 - index de documentation et registre professionnel des idées mises en attente ;
 - remplacement du README amont en anglais par une documentation complète du
