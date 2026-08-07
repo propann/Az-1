@@ -1,19 +1,34 @@
-# LMN-3-Firmware
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+# Firmware du contrôleur Az-1
 
-This repository contains the Teensy 4.1 firmware that sends MIDI data to the [LMN-3-DAW](https://github.com/FundamentalFrequency/LMN-3-DAW).
+Ce dossier contient le firmware du **Teensy 4.1 contrôleur**, pas celui du moteur
+audio. Il scanne le clavier et les commandes fixes, pilote les deux écrans OLED
+et transmet les événements MIDI au Teensy maître.
 
-If you would like to support the project, please consider becoming a [sponsor](https://github.com/sponsors/stonepreston).
+Le firmware maître se trouve dans `../MicroDexed-touch/`. L'architecture des
+deux cartes est décrite dans
+[`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) et le brochage fixe dans
+[`docs/KEYBOARD.md`](docs/KEYBOARD.md).
 
-## Building
+Compiler depuis la racine du dépôt avec :
 
-This project uses [PlatformIO](https://platformio.org/) as its build system. Please refer to the [documentation](https://docs.platformio.org/en/latest/) for instructions on how to get started if you are not familiar with it. This will generally amount to installing the PlatformIO plugin for your IDE and then using the PlatformIO plugin GUI to build and push the firmware to the Teensy via USB, similar to the way the Arduino IDE works. The `platformio.ini` file contains important configuration used by platformIO at build time. 
+```powershell
+pio run -d firmware_slave
+```
 
-## Thanks
-This project would not be possible without the following free and open source projects:
+Ne pas flasher cette image sur le Teensy maître ni sur un contrôleur dont le
+câblage n'a pas été vérifié avec `src/slave/config.h`.
 
-- [Control Surface](https://github.com/tttapa/Control-Surface)
-- [PlatformIO](https://github.com/platformio)
+## Règle du projet
 
-[Control Surface](https://github.com/tttapa/Control-Surface) is the single greatest Arduino library I have ever seen. The amount of work that has gone into it is astounding. It is well tested, well documented, and a general pleasure to use in a world where most Arduino libraries leave you pulling your hair out. It has simplified what would be an extremely complex project and allowed the LMN-3 firmware to exist as a single source file. It is greatly appreciated.
+Ce firmware suit uniquement le matériel Az-1 installé. Ne pas importer le
+brochage, la matrice ou l'ordre des encodeurs d'un autre projet. En cas d'écart
+entre un document et la machine, mesurer le matériel avant toute correction.
+
+## Dependencies
+
+- [U8g2](https://github.com/olikraus/u8g2)
+- bibliothèque Encoder fournie par l'environnement Teensy ;
+- [PlatformIO](https://platformio.org/)
+
+Le firmware est distribué sous la licence présente dans ce dossier.
 

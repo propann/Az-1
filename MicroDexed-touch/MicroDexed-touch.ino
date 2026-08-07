@@ -4236,6 +4236,80 @@ void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
   inCtrl = constrain(inCtrl, 0, 127);
   inValue = constrain(inValue, 0, 127);
 
+  // Channel 16 is the private Az-1 panel protocol. Consume it before normal
+  // MIDI routing so panel buttons cannot alter a synth assigned to channel 16.
+  // Encoder values use signed-binary relative encoding (+1=0x01, -1=0x41).
+  static bool translatingAz1Panel = false;
+  if (!translatingAz1Panel && inChannel == 16)
+  {
+    if (inCtrl == 110 && inValue == 127) // PLAY
+      handleStart();
+    else if (inCtrl == 111 && inValue == 127) // STOP
+      handleStop();
+    else if (inCtrl == 109 && inValue == 127) // RECORD
+    {
+      seq.recording = !seq.recording;
+      seq.note_in = 0;
+    }
+    else if (inValue == 127 && (inCtrl == 25 || inCtrl == 26 || inCtrl == 85 ||
+             inCtrl == 86 || inCtrl == 88 || inCtrl == 89 || inCtrl == 90 ||
+             inCtrl == 102 || (inCtrl >= 103 && inCtrl <= 108)))
+    {
+      // Dedicated Az-1 page shortcuts. They only change the master UI; the
+      // release event is consumed below and never reaches a synth engine.
+      if (inCtrl == 25) LCDML.OTHER_jumpToFunc(UI_func_seq_settings);       // TEMPO
+      else if (inCtrl == 26) LCDML.OTHER_jumpToFunc(UI_func_save_performance); // SAVE
+      else if (inCtrl == 85) LCDML.OTHER_jumpToFunc(UI_func_system_settings);  // SETTINGS
+      else if (inCtrl == 86 || (inCtrl >= 106 && inCtrl <= 108))
+        LCDML.OTHER_jumpToFunc(UI_func_seq_pattern_editor);                // TRACKS / edit
+      else if (inCtrl == 88) LCDML.OTHER_jumpToFunc(UI_func_mixer);        // MIXER
+      else if (inCtrl == 89) LCDML.OTHER_jumpToFunc(UI_func_voice_select); // PLUGINS
+      else if (inCtrl == 90) LCDML.OTHER_jumpToFunc(UI_func_dexed_controllers); // MODIFIERS
+      else LCDML.OTHER_jumpToFunc(UI_func_livesequencer);                  // SEQ / LOOP
+    }
+    else if (inCtrl >= 20 && inCtrl <= 23) // four encoder push buttons
+    {
+      translatingAz1Panel = true;
+      handleControlChange(inChannel, inCtrl, inValue);
+      translatingAz1Panel = false;
+    }
+    else if ((inCtrl == 74 || inCtrl == 71 || inCtrl == 91 || inCtrl == 7) && inValue != 0)
+    {
+      const int8_t delta = (inValue & 0x40) ? -static_cast<int8_t>(inValue & 0x3f)
+                                             : static_cast<int8_t>(inValue & 0x3f);
+      const uint8_t instance = selected_instance_id;
+      uint8_t targetCC = 0;
+      int current = 0;
+
+      if (inCtrl == 74) // Performance: filter cutoff
+      {
+        targetCC = 104;
+        current = map(configuration.fx.filter_cutoff[instance], FILTER_CUTOFF_MIN, FILTER_CUTOFF_MAX, 0, 127);
+      }
+      else if (inCtrl == 71) // Sound: filter resonance
+      {
+        targetCC = 103;
+        current = map(configuration.fx.filter_resonance[instance], FILTER_RESONANCE_MIN, FILTER_RESONANCE_MAX, 0, 127);
+      }
+      else if (inCtrl == 91) // Sequencer branch: reverb send
+      {
+        targetCC = 91;
+        current = map(configuration.fx.reverb_send[instance], REVERB_SEND_MIN, REVERB_SEND_MAX, 0, 127);
+      }
+      else // System branch: selected Dexed volume
+      {
+        targetCC = 7;
+        current = map(configuration.dexed[instance].sound_intensity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 127);
+      }
+
+      translatingAz1Panel = true;
+      handleControlChange(configuration.dexed[instance].midi_channel, targetCC,
+                          constrain(current + delta, 0, 127));
+      translatingAz1Panel = false;
+    }
+    return;
+  }
+
   if (inCtrl == 115 && inValue == 127) // MIDI seq start/stop
   {
     // #ifdef DEBUG
