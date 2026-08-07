@@ -60,10 +60,10 @@ source of truth for synthesis and sequencing parameters.
 
 ## Octave controls
 
-The official LMN-3 matrix contains dedicated PLUS and MINUS switches at Row 0,
-Columns 6 and 7. They continue to send their normal CC messages. Holding CONTROL
-(Row 2, Column 3) while releasing PLUS or MINUS changes the note transposition
-from -4 to +4 octaves. Active notes are released before a transposition change.
+Hold CONTROL (Row 2, Column 3) and rotate encoder 1 to change transposition from
+-4 to +4 octaves. This uses only the validated Totem controls and makes no
+assumption about unused LMN-3 matrix positions. Active notes are released before
+every transposition change.
 
 ## Operating modes
 

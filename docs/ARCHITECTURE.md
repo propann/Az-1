@@ -170,13 +170,11 @@ Expected result: both OLEDs start and the local menu appears.
 
 ## Fixed keyboard hardware
 
-The Totem controller is derived from the LMN-3 PCB. The official build uses 49
-individual 1N4148 diodes: 45 mechanical keys and four encoder push-buttons. This
-supports normal polyphonic chords without software anti-ghost filtering.
-
-Totem preserves that matrix and changes only three column routes required after
-removing the Raspberry Pi: pin 1 to 16, pin 0 to 17, and pin 14 to 33. These
-differences are isolated in `firmware_slave/src/slave/config.h`.
+The Totem controller is derived from LMN-3 hardware and has individual matrix
+diodes, allowing normal polyphonic chords without software anti-ghost filtering.
+Its installed Easy-Wire routing is authoritative; the official LMN-3 schematic
+must not be used to overwrite it. All active Totem row and column assignments are
+defined in `firmware_slave/src/slave/config.h`.
 
 ## Troubleshooting
 

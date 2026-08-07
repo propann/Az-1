@@ -41,13 +41,13 @@ const int colPins[COL_COUNT] = {COL_0,  COL_1,  COL_2,  COL_3,  COL_4,  COL_5,  
 // Mapping MIDI (Visuel)
 const int midiMap[ROW_COUNT][COL_COUNT] = {
     // Row 0 : Contrôles (CC) partiellement mappés
-    {DUMMY, DUMMY, DUMMY, LOOP_BUTTON, LOOP_IN_BUTTON, LOOP_OUT_BUTTON, PLUS_BUTTON, MINUS_BUTTON, DUMMY, ENCODER_1_BUTTON, ENCODER_2_BUTTON, DUMMY, ENCODER_3_BUTTON, ENCODER_4_BUTTON},
+    {DUMMY, DUMMY, DUMMY, LOOP_BUTTON, LOOP_IN_BUTTON, LOOP_OUT_BUTTON, DUMMY, DUMMY, DUMMY, ENCODER_1_BUTTON, ENCODER_2_BUTTON, DUMMY, ENCODER_3_BUTTON, ENCODER_4_BUTTON},
     // Row 1 : Contrôles (CC)
     {DUMMY, DUMMY, DUMMY, CUT_BUTTON, PASTE_BUTTON, SLICE_BUTTON, SAVE_BUTTON, UNDO_BUTTON, DUMMY, DUMMY, DUMMY, DUMMY, DUMMY, DUMMY},
     // Row 2 : Contrôles (CC)
     {DUMMY, DUMMY, DUMMY, CONTROL_BUTTON, RECORD_BUTTON, PLAY_BUTTON, STOP_BUTTON, SETTINGS_BUTTON, TEMPO_BUTTON, MIXER_BUTTON, TRACKS_BUTTON, PLUGINS_BUTTON, MODIFIERS_BUTTON, SEQUENCERS_BUTTON},
     // Row 3 : Notes (instrument)
-    {DUMMY, 54, 56, 58, DUMMY, 61, 63, DUMMY, 66, 68, 70, DUMMY, 73, 75},
+    {52, 54, 56, 58, 59, 61, 63, 64, 66, 68, 70, 71, 73, 75},
     // Row 4 : Notes (instrument)
     {53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76},
 };
@@ -61,9 +61,6 @@ constexpr uint8_t KEY_ROW_MENU = 0;
 constexpr uint8_t KEY_COL_MENU = 13;
 constexpr uint8_t KEY_ROW_CONTROL = 2;
 constexpr uint8_t KEY_COL_CONTROL = 3;
-constexpr uint8_t KEY_ROW_PLUS_MINUS = 0;
-constexpr uint8_t KEY_COL_PLUS = 6;
-constexpr uint8_t KEY_COL_MINUS = 7;
 bool keyMenuPressed = false;
 unsigned long keyMenuPressStart = 0;
 int8_t octaveShift = 0;
@@ -259,11 +256,6 @@ void handleMatrixEvent(uint8_t row, uint8_t col, bool pressed) {
     }
 
     selectBranchForEncoderButton(row, col, pressed);
-    if (row == KEY_ROW_PLUS_MINUS && (col == KEY_COL_PLUS || col == KEY_COL_MINUS) &&
-        rawState[KEY_ROW_CONTROL][KEY_COL_CONTROL]) {
-        if (!pressed) changeOctave(col == KEY_COL_PLUS ? 1 : -1);
-        return;
-    }
     sendCC(static_cast<uint8_t>(code), pressed ? 127 : 0, MIDI_CH_CC);
 }
 
@@ -325,7 +317,12 @@ void scanEncoders() {
     const long n2 = enc2.read();
     const long n3 = enc3.read();
     const long n4 = enc4.read();
-    if (n1 != pos1) { sendCCRelative(74, n1 - pos1, MIDI_CH_ENC); pos1 = n1; activeBranch = BRANCH_PERFORMANCE; dawDisplayDirty = true; }
+    if (n1 != pos1) {
+        const long delta = n1 - pos1;
+        if (rawState[KEY_ROW_CONTROL][KEY_COL_CONTROL]) changeOctave(delta > 0 ? 1 : -1);
+        else sendCCRelative(74, delta, MIDI_CH_ENC);
+        pos1 = n1; activeBranch = BRANCH_PERFORMANCE; dawDisplayDirty = true;
+    }
     if (n2 != pos2) { sendCCRelative(71, n2 - pos2, MIDI_CH_ENC); pos2 = n2; activeBranch = BRANCH_SOUND; dawDisplayDirty = true; }
     if (n3 != pos3) { sendCCRelative(91, n3 - pos3, MIDI_CH_ENC); pos3 = n3; activeBranch = BRANCH_SEQUENCER; dawDisplayDirty = true; }
     if (n4 != pos4) { sendCCRelative(7, n4 - pos4, MIDI_CH_ENC); pos4 = n4; activeBranch = BRANCH_SYSTEM; dawDisplayDirty = true; }

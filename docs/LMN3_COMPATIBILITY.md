@@ -1,55 +1,59 @@
-# LMN-3 compatibility notes
+# LMN-3 origin and Totem wiring authority
 
-Totem reuses the physical controller described by the official
-[LMN-3 Build Guide](https://github.com/FundamentalFrequency/LMN-3-Build-Guide)
-and the mapping from the official
-[LMN-3 Firmware](https://github.com/FundamentalFrequency/LMN-3-Firmware).
+Totem reuses the general physical concept documented by the official
+[LMN-3 Build Guide](https://github.com/FundamentalFrequency/LMN-3-Build-Guide):
+a Teensy 4.1 control surface, mechanical switches with individual diodes, four
+EC11 rotary encoders and a joystick.
 
-## Confirmed original hardware
+The official project is useful historical and functional reference material. It
+is **not the wiring reference for this unit**.
 
-- one Teensy 4.1 controller;
-- 45 five-pin mechanical switches;
-- four EC11 rotary encoders with push-buttons;
-- one COM-09032 joystick;
-- 49 individual 1N4148 matrix diodes;
-- five matrix rows and fourteen matrix columns.
+## Source of truth
 
-The original Raspberry Pi and HyperPixel screen are not part of Totem. Their
-application/audio role is replaced by the separate Teensy master running the
-MicroDexed-touch-based workstation.
+The installed Totem Easy-Wire hardware has been validated as working. Its only
+authoritative pin assignments are those in:
 
-## Electrical differences
+```text
+firmware_slave/src/slave/config.h
+```
 
-| Original LMN-3 column | Original pin | Totem pin | Reason |
-| --- | ---: | ---: | --- |
-| Column 6 | 1 / TX1 | 16 | Frees Serial1 for master MIDI |
-| Column 7 | 0 / RX1 | 17 | Frees Serial1 for master MIDI |
-| Column 9 | 14 / A0 | 33 | Frees A0 for the modulation input |
+The active firmware mapping is defined in:
 
-All other row and column pins follow the official firmware.
+```text
+firmware_slave/src/main.cpp
+```
 
-## Matrix corrections carried into Totem
+Do not copy row pins, column pins, encoder order or empty matrix positions from
+the upstream LMN-3 firmware into Totem. Any future wiring correction must be
+based on a measurement performed on this physical unit.
 
-The upper musical row does not contain fourteen chromatic keys. Four PCB
-positions are intentionally unused at columns 0, 4, 7 and 11. Totem marks these
-positions with the out-of-range `DUMMY = -1` sentinel.
+## Confirmed Totem routing
 
-Row 0 columns 6 and 7 are the physical PLUS and MINUS keys. As in the official
-firmware, holding CONTROL while using them changes octave transposition. Without
-CONTROL they retain their normal CC 118 and CC 119 messages.
+| Function | Totem pins |
+| --- | --- |
+| Matrix rows | 24, 23, 34, 35, 28 |
+| Matrix columns | 9, 8, 7, 4, 3, 2, 16, 17, 25, 33, 13, 41, 40, 36 |
+| Encoder 1 | 5, 6 |
+| Encoder 2 | 29, 30 |
+| Encoder 3 | 31, 32 |
+| Encoder 4 | 26, 27 |
+| Joystick X | A15 |
+| Modulation input | A0 |
+| Internal master MIDI | Serial1 at 2,000,000 baud |
 
-## Deliberate firmware differences
+## Deliberate Totem design
 
-- MIDI is emitted over both USB and the internal 2 Mbaud Serial1 connection.
-- Serial1 contains raw MIDI only; diagnostics use USB serial.
-- Per-key debounce and active-note tracking are implemented locally.
-- Two SSD1306 OLEDs replace the original Raspberry Pi display workflow.
-- Four encoder-oriented menu branches organize Performance, Sound, Sequencer
-  and System controls.
-- The master Teensy, not a Raspberry Pi, owns synthesis, sequencing and audio.
+- The Raspberry Pi is absent.
+- A separate master Teensy owns synthesis, sequencing and audio.
+- The controller Teensy sends MIDI over USB and Serial1.
+- Two SSD1306 OLEDs provide the controller interface.
+- Four encoder branches organize Performance, Sound, Sequencer and System.
+- `CONTROL + encoder 1` changes octave without relying on assumed matrix keys.
 
-## Sources reviewed
+## Upstream references
 
-- [Official LMN-3 Build Guide README](https://github.com/FundamentalFrequency/LMN-3-Build-Guide/blob/main/README.md)
-- [Official LMN-3 firmware mapping](https://github.com/FundamentalFrequency/LMN-3-Firmware/blob/main/src/main.cpp)
-- [Official LMN-3 pin and CC configuration](https://github.com/FundamentalFrequency/LMN-3-Firmware/blob/main/src/config.h)
+- [LMN-3 Build Guide](https://github.com/FundamentalFrequency/LMN-3-Build-Guide)
+- [LMN-3 firmware](https://github.com/FundamentalFrequency/LMN-3-Firmware)
+
+These links document the project ancestry only. Totem's local configuration is
+the final authority for firmware behavior and wiring.
