@@ -39,6 +39,31 @@ serial monitor at 115200 baud, so text cannot corrupt the master MIDI stream.
 - OLED rendering is not performed during normal DAW scanning.
 - The joystick center is sampled 32 times at startup and uses a dead zone.
 - Unused matrix positions use `-1`, outside the valid MIDI range.
+- The installed 1N4148 diode per switch allows normal polyphonic chords without
+  software anti-ghost filtering.
+
+## Four encoder menu branches
+
+Each EC11 rotary encoder owns one logical branch. Rotating an encoder selects
+its branch, sends its relative MIDI CC and refreshes the OLED dashboard. Pressing
+its integrated button also selects that branch.
+
+| Encoder | Branch | Relative MIDI CC | Purpose |
+| --- | --- | --- | --- |
+| 1 | Performance | 74 | Performance parameters and octave status |
+| 2 | Sound | 71 | Sound shaping |
+| 3 | Sequencer | 91 | Sequencer controls |
+| 4 | System | 7 | System/menu controls; long press exits DAW |
+
+The branches are intentionally lightweight on the slave: the master remains the
+source of truth for synthesis and sequencing parameters.
+
+## Octave controls
+
+The official LMN-3 matrix contains dedicated PLUS and MINUS switches at Row 0,
+Columns 6 and 7. They continue to send their normal CC messages. Holding CONTROL
+(Row 2, Column 3) while releasing PLUS or MINUS changes the note transposition
+from -4 to +4 octaves. Active notes are released before a transposition change.
 
 ## Operating modes
 
@@ -62,9 +87,9 @@ After flashing, test in this order:
 5. Move and release the joystick; pitch bend must return to exactly 8192.
 6. Test three-key and four-key combinations across different rows and columns.
 
-If step 6 produces an extra note, the fixed matrix is ghosting. Without a diode
-per switch, firmware can only reject ambiguous combinations; it cannot preserve
-every possible chord while also identifying the phantom key with certainty.
+If step 6 produces an extra note, inspect diode orientation or a solder bridge.
+The LMN-3 design provides individual diodes, so correctly assembled hardware
+should not require software chord rejection.
 
 ## Build and flash
 

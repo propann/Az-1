@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "slave/config.h"
+#include "slave/menu_ui.h"
 
 // ============================================================
 // 1. CONFIGURATION MATÉRIELLE (CORRIGÉE)
@@ -40,13 +41,13 @@ const int colPins[COL_COUNT] = {COL_0,  COL_1,  COL_2,  COL_3,  COL_4,  COL_5,  
 // Mapping MIDI (Visuel)
 const int midiMap[ROW_COUNT][COL_COUNT] = {
     // Row 0 : Contrôles (CC) partiellement mappés
-    {DUMMY, DUMMY, DUMMY, LOOP_BUTTON, LOOP_IN_BUTTON, LOOP_OUT_BUTTON, DUMMY, DUMMY, DUMMY, ENCODER_1_BUTTON, ENCODER_2_BUTTON, DUMMY, ENCODER_3_BUTTON, ENCODER_4_BUTTON},
+    {DUMMY, DUMMY, DUMMY, LOOP_BUTTON, LOOP_IN_BUTTON, LOOP_OUT_BUTTON, PLUS_BUTTON, MINUS_BUTTON, DUMMY, ENCODER_1_BUTTON, ENCODER_2_BUTTON, DUMMY, ENCODER_3_BUTTON, ENCODER_4_BUTTON},
     // Row 1 : Contrôles (CC)
     {DUMMY, DUMMY, DUMMY, CUT_BUTTON, PASTE_BUTTON, SLICE_BUTTON, SAVE_BUTTON, UNDO_BUTTON, DUMMY, DUMMY, DUMMY, DUMMY, DUMMY, DUMMY},
     // Row 2 : Contrôles (CC)
     {DUMMY, DUMMY, DUMMY, CONTROL_BUTTON, RECORD_BUTTON, PLAY_BUTTON, STOP_BUTTON, SETTINGS_BUTTON, TEMPO_BUTTON, MIXER_BUTTON, TRACKS_BUTTON, PLUGINS_BUTTON, MODIFIERS_BUTTON, SEQUENCERS_BUTTON},
     // Row 3 : Notes (instrument)
-    {52, 54, 56, 58, 59, 61, 63, 64, 66, 68, 70, 71, 73, 75},
+    {DUMMY, 54, 56, 58, DUMMY, 61, 63, DUMMY, 66, 68, 70, DUMMY, 73, 75},
     // Row 4 : Notes (instrument)
     {53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76},
 };
@@ -58,8 +59,21 @@ bool activeNotes[128] = {};
 // Gestion de la touche unique (Row0/Col13) : clic court = entrer, appui long = sortir
 constexpr uint8_t KEY_ROW_MENU = 0;
 constexpr uint8_t KEY_COL_MENU = 13;
+constexpr uint8_t KEY_ROW_CONTROL = 2;
+constexpr uint8_t KEY_COL_CONTROL = 3;
+constexpr uint8_t KEY_ROW_PLUS_MINUS = 0;
+constexpr uint8_t KEY_COL_PLUS = 6;
+constexpr uint8_t KEY_COL_MINUS = 7;
 bool keyMenuPressed = false;
 unsigned long keyMenuPressStart = 0;
+int8_t octaveShift = 0;
+constexpr int8_t MIN_OCTAVE_SHIFT = -4;
+constexpr int8_t MAX_OCTAVE_SHIFT = 4;
+
+MenuBranch activeBranch = BRANCH_PERFORMANCE;
+bool dawDisplayDirty = true;
+unsigned long lastDawDisplayAt = 0;
+constexpr unsigned long DAW_DISPLAY_INTERVAL_MS = 50;
 
 // Helper pour afficher un nom lisible d'un code CC/bouton
 const char *buttonName(int code) {
@@ -214,6 +228,53 @@ void drawInfo() {
 // ============================================================
 // 4. LE TEST HARDWARE (SÉCURISÉ)
 // ============================================================
+void selectBranchForEncoderButton(uint8_t row, uint8_t col, bool pressed) {
+    if (!pressed || row != 0) return;
+    if (col == 9) activeBranch = BRANCH_PERFORMANCE;
+    else if (col == 10) activeBranch = BRANCH_SOUND;
+    else if (col == 12) activeBranch = BRANCH_SEQUENCER;
+    else if (col == 13) activeBranch = BRANCH_SYSTEM;
+    else return;
+    dawDisplayDirty = true;
+}
+
+void changeOctave(int8_t direction) {
+    const int8_t next = constrain(octaveShift + direction, MIN_OCTAVE_SHIFT, MAX_OCTAVE_SHIFT);
+    if (next == octaveShift) return;
+    allNotesOff();
+    octaveShift = next;
+    sendCC(OCTAVE_CHANGE, octaveShift - MIN_OCTAVE_SHIFT, MIDI_CH_CC);
+    activeBranch = BRANCH_PERFORMANCE;
+    dawDisplayDirty = true;
+}
+
+void handleMatrixEvent(uint8_t row, uint8_t col, bool pressed) {
+    const int code = midiMap[row][col];
+    if (code == DUMMY) return;
+
+    if (row >= 3) {
+        const int transposed = constrain(code + octaveShift * 12, 0, 127);
+        sendNote(pressed, static_cast<uint8_t>(transposed));
+        return;
+    }
+
+    selectBranchForEncoderButton(row, col, pressed);
+    if (row == KEY_ROW_PLUS_MINUS && (col == KEY_COL_PLUS || col == KEY_COL_MINUS) &&
+        rawState[KEY_ROW_CONTROL][KEY_COL_CONTROL]) {
+        if (!pressed) changeOctave(col == KEY_COL_PLUS ? 1 : -1);
+        return;
+    }
+    sendCC(static_cast<uint8_t>(code), pressed ? 127 : 0, MIDI_CH_CC);
+}
+
+void drawDawDashboard() {
+    if (!dawDisplayDirty || (millis() - lastDawDisplayAt) < DAW_DISPLAY_INTERVAL_MS) return;
+    lastDawDisplayAt = millis();
+    dawDisplayDirty = false;
+
+    drawDawBranchDashboard(leftEye, rightEye, activeBranch, octaveShift);
+}
+
 void scanMatrix(bool showDiagnostic) {
     bool diagnosticPending = false;
     uint8_t diagnosticRow = 0, diagnosticCol = 0;
@@ -232,10 +293,7 @@ void scanMatrix(bool showDiagnostic) {
             if (pressed != prevState[r][c] && (now - rawChangedAt[r][c]) >= KEY_DEBOUNCE_MS) {
                 prevState[r][c] = pressed;
                 const int code = midiMap[r][c];
-                if (code != DUMMY) {
-                    if (r >= 3) sendNote(pressed, static_cast<uint8_t>(code));
-                    else sendCC(static_cast<uint8_t>(code), pressed ? 127 : 0, MIDI_CH_CC);
-                }
+                handleMatrixEvent(r, c, pressed);
                 diagnosticPending = showDiagnostic;
                 diagnosticRow = r;
                 diagnosticCol = c;
@@ -267,10 +325,10 @@ void scanEncoders() {
     const long n2 = enc2.read();
     const long n3 = enc3.read();
     const long n4 = enc4.read();
-    if (n1 != pos1) { sendCCRelative(74, n1 - pos1, MIDI_CH_ENC); pos1 = n1; }
-    if (n2 != pos2) { sendCCRelative(71, n2 - pos2, MIDI_CH_ENC); pos2 = n2; }
-    if (n3 != pos3) { sendCCRelative(91, n3 - pos3, MIDI_CH_ENC); pos3 = n3; }
-    if (n4 != pos4) { sendCCRelative(7, n4 - pos4, MIDI_CH_ENC); pos4 = n4; }
+    if (n1 != pos1) { sendCCRelative(74, n1 - pos1, MIDI_CH_ENC); pos1 = n1; activeBranch = BRANCH_PERFORMANCE; dawDisplayDirty = true; }
+    if (n2 != pos2) { sendCCRelative(71, n2 - pos2, MIDI_CH_ENC); pos2 = n2; activeBranch = BRANCH_SOUND; dawDisplayDirty = true; }
+    if (n3 != pos3) { sendCCRelative(91, n3 - pos3, MIDI_CH_ENC); pos3 = n3; activeBranch = BRANCH_SEQUENCER; dawDisplayDirty = true; }
+    if (n4 != pos4) { sendCCRelative(7, n4 - pos4, MIDI_CH_ENC); pos4 = n4; activeBranch = BRANCH_SYSTEM; dawDisplayDirty = true; }
 }
 
 void runHardwareTest() {
@@ -444,8 +502,8 @@ void loop() {
                 // START DAW
                 currentState = STATE_DAW;
                 keyMenuPressed = false;
-                rightEye.clearBuffer(); rightEye.drawStr(10,30,"DAW / MIDI ACTIVE"); rightEye.sendBuffer();
-                leftEye.clearBuffer(); leftEye.drawStr(10,30,"TOTEM READY"); leftEye.sendBuffer();
+                dawDisplayDirty = true;
+                lastDawDisplayAt = 0;
             }
             else if (menuSelection == 1) {
                 // START TEST
@@ -466,6 +524,7 @@ void loop() {
     else if (currentState == STATE_DAW) {
         scanMatrix(false);
         scanEncoders();
+        drawDawDashboard();
         const bool menuPressed = prevState[KEY_ROW_MENU][KEY_COL_MENU];
         if (menuPressed && !keyMenuPressed) {
             keyMenuPressed = true;

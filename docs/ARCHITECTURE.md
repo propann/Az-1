@@ -168,13 +168,15 @@ Expected result: both OLEDs start and the local menu appears.
 - no text bytes in the internal MIDI stream;
 - an invalid `-1` sentinel for unused matrix positions.
 
-## Fixed-hardware limitation
+## Fixed keyboard hardware
 
-The software does not change the existing wiring. If the physical key matrix has
-no isolation diode per switch, some multi-key rectangles can produce ghosting.
-Software can reject ambiguous combinations, but it cannot always distinguish a
-real key from a phantom key while preserving every possible chord. Use the test
-procedure in the keyboard guide to characterize the installed matrix.
+The Totem controller is derived from the LMN-3 PCB. The official build uses 49
+individual 1N4148 diodes: 45 mechanical keys and four encoder push-buttons. This
+supports normal polyphonic chords without software anti-ghost filtering.
+
+Totem preserves that matrix and changes only three column routes required after
+removing the Raspberry Pi: pin 1 to 16, pin 0 to 17, and pin 14 to 33. These
+differences are isolated in `firmware_slave/src/slave/config.h`.
 
 ## Troubleshooting
 
@@ -200,8 +202,8 @@ procedure in the keyboard guide to characterize the installed matrix.
 
 ### Some three-key chords create an extra note
 
-This is matrix ghosting. Record the involved row/column coordinates before
-adding a targeted software rejection rule. Do not change the fixed pinout.
+Because every switch has a diode, first inspect diode orientation, continuity and
+solder bridges. Record the involved row/column coordinates in hardware-test mode.
 
 ## Source of truth
 
