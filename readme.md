@@ -1,12 +1,21 @@
 # Az-1 / Totem
 
-Az-1 is a standalone Teensy 4.1 musical workstation built from two firmwares:
+Az-1 is a standalone musical workstation built around **two Teensy 4.1 boards**.
+Each board runs a different firmware and has a different responsibility:
 
-- **Master:** the MicroDexed-touch audio engine, touchscreen UI, sequencers and synthesis;
-- **Slave:** the fixed-hardware keyboard/control surface, two OLED displays, four encoders, joystick and a 5 x 14 key matrix.
+- **Master / audio workstation:** generates sound and runs MicroDexed-touch, the
+  touchscreen UI, sequencers, effects and synthesis engines;
+- **Slave / physical controller:** scans the fixed keyboard and controls, drives
+  the two OLED displays, and sends MIDI to the master.
+
+The slave is a controller. The master is not merely another controller: it is the
+instrument and audio engine that receives those controls and produces sound.
 
 The PC version in this repository is the reference implementation. The hardware
 pinout is fixed; compatibility improvements are implemented in software.
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the complete two-Teensy
+architecture, connection contract, flashing procedure and troubleshooting guide.
 
 ## Build
 

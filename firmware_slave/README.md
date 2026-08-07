@@ -1,4 +1,25 @@
-# LMN-3-Firmware
+# Az-1 Totem slave controller firmware
+
+This directory contains the firmware for the **slave Teensy 4.1**, not the audio
+engine. It scans the fixed keyboard and controls, drives the two OLED displays,
+and sends MIDI to the separate master Teensy.
+
+The master firmware lives in `../MicroDexed-touch/`. A complete explanation of
+both boards is available in [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md),
+and the fixed keyboard pinout is documented in
+[`docs/KEYBOARD.md`](docs/KEYBOARD.md).
+
+Build this firmware from the repository root with:
+
+```powershell
+pio run -d firmware_slave
+```
+
+Do not flash this image to the master Teensy or to an unmodified stock LMN-3.
+
+## Upstream origin
+
+### Original LMN-3-Firmware documentation
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 This repository contains the Teensy 4.1 firmware that sends MIDI data to the [LMN-3-DAW](https://github.com/FundamentalFrequency/LMN-3-DAW).
