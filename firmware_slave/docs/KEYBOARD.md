@@ -1,4 +1,4 @@
-# Totem keyboard and control surface
+# Clavier et surface de contrôle Az-1
 
 This document describes the fixed Easy-Wire slave hardware and the safeguards
 implemented by its Teensy 4.1 firmware.
@@ -23,7 +23,7 @@ Do not change these assignments without a matching wiring revision.
 ## MIDI routing
 
 - note keys (matrix rows 3 and 4): channel 1;
-- transport, function buttons and encoders: private Totem panel protocol on
+- transport, function buttons and encoders: private Az-1 panel protocol on
   channel 16 (consumed by the master before normal synth routing);
 - joystick: pitch bend on channel 1;
 - modulation potentiometer: CC 1 on channel 1.
@@ -41,7 +41,7 @@ the master finishes booting after the keyboard or either Teensy is restarted.
 - Leaving DAW or hardware-test mode sends CC 123 (All Notes Off).
 - OLED rendering is not performed during normal DAW scanning.
 - The joystick center is sampled 32 times at startup and uses a dead zone.
-- Unused matrix positions retain the original Totem `DUMMY = 31` sentinel and
+- Unused matrix positions retain the original Az-1 `DUMMY = 31` sentinel and
   are filtered before MIDI transmission.
 - The installed 1N4148 diode per switch allows normal polyphonic chords without
   software anti-ghost filtering.
@@ -69,7 +69,7 @@ source of truth for synthesis and sequencing parameters.
 ## Octave controls
 
 Hold CONTROL (Row 2, Column 3) and rotate encoder 1 to change transposition from
--4 to +4 octaves. This uses only the validated Totem controls and makes no
+-4 to +4 octaves. This uses only the validated Az-1 controls and makes no
 assumption about unused LMN-3 matrix positions. Active notes are released before
 every transposition change.
 

@@ -1,12 +1,14 @@
 # Journal des changements
 
-Les changements propres au projet Az-1 / Totem sont consignés ici. Le journal
+Les changements propres au projet Az-1 sont consignés ici. Le journal
 du code tiers reste dans les répertoires concernés.
 
 ## Non publié — 7 août 2026
 
 ### Corrigé
 
+- uniformisation du nom du projet en `Az-1`, y compris l'environnement
+  PlatformIO `az1_master` et le firmware `AZ1-MASTER` ;
 - alignement de Serial1 à 2 000 000 bauds entre le clavier et le maître ;
 - isolation des commandes du panneau sur le canal MIDI privé 16 ;
 - prévention des modifications accidentelles du second moteur Dexed ;
@@ -18,7 +20,7 @@ du code tiers reste dans les répertoires concernés.
 ### Ajouté
 
 - remplacement du README amont en anglais par une documentation complète du
-  projet Az-1 / Totem en français ;
+  projet Az-1 en français ;
 - MIDI Active Sensing toutes les 300 ms sur la liaison interne ;
 - menus OLED organisés en quatre branches ;
 - changement d'octave avec CONTROL + encodeur 1 ;
@@ -27,12 +29,12 @@ du code tiers reste dans les répertoires concernés.
 
 ### Contraintes confirmées
 
-- câblage Totem figé ;
+- câblage Az-1 figé ;
 - matrice de boutons inchangée ;
 - aucune reprise du câblage officiel LMN-3.
 
 ### Validation
 
 - compilation PlatformIO du firmware clavier réussie ;
-- compilation PlatformIO de l'environnement maître `totem_master` réussie ;
+- compilation PlatformIO de l'environnement maître `az1_master` réussie ;
 - validation physique complète encore à effectuer sur les deux Teensy.

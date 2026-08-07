@@ -1,4 +1,4 @@
-# Az-1 Totem slave controller firmware
+# Firmware du contrôleur Az-1
 
 This directory contains the firmware for the **slave Teensy 4.1**, not the audio
 engine. It scans the fixed keyboard and controls, drives the two OLED displays,
@@ -20,9 +20,9 @@ has not been verified against `src/slave/config.h`.
 
 ## Project rule
 
-This firmware follows the installed Totem hardware only. Do not import pinouts,
+This firmware follows the installed Az-1 hardware only. Do not import pinouts,
 matrix layouts or encoder ordering from another project. When documentation and
-the physical unit disagree, measure the Totem hardware and update the local
+the physical unit disagree, measure the Az-1 hardware and update the local
 configuration deliberately.
 
 ## Dependencies

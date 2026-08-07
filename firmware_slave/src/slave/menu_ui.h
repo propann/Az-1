@@ -1,5 +1,5 @@
-#ifndef TOTEM_MENU_UI_H
-#define TOTEM_MENU_UI_H
+#ifndef AZ1_MENU_UI_H
+#define AZ1_MENU_UI_H
 
 #include <U8g2lib.h>
 

@@ -4236,11 +4236,11 @@ void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
   inCtrl = constrain(inCtrl, 0, 127);
   inValue = constrain(inValue, 0, 127);
 
-  // Channel 16 is the private Totem panel protocol. Consume it before normal
+  // Channel 16 is the private Az-1 panel protocol. Consume it before normal
   // MIDI routing so panel buttons cannot alter a synth assigned to channel 16.
   // Encoder values use signed-binary relative encoding (+1=0x01, -1=0x41).
-  static bool translatingTotemPanel = false;
-  if (!translatingTotemPanel && inChannel == 16)
+  static bool translatingAz1Panel = false;
+  if (!translatingAz1Panel && inChannel == 16)
   {
     if (inCtrl == 110 && inValue == 127) // PLAY
       handleStart();
@@ -4253,9 +4253,9 @@ void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
     }
     else if (inCtrl >= 20 && inCtrl <= 23) // four encoder push buttons
     {
-      translatingTotemPanel = true;
+      translatingAz1Panel = true;
       handleControlChange(inChannel, inCtrl, inValue);
-      translatingTotemPanel = false;
+      translatingAz1Panel = false;
     }
     else if ((inCtrl == 74 || inCtrl == 71 || inCtrl == 91 || inCtrl == 7) && inValue != 0)
     {
@@ -4286,10 +4286,10 @@ void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
         current = map(configuration.dexed[instance].sound_intensity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 127);
       }
 
-      translatingTotemPanel = true;
+      translatingAz1Panel = true;
       handleControlChange(configuration.dexed[instance].midi_channel, targetCC,
                           constrain(current + delta, 0, 127));
-      translatingTotemPanel = false;
+      translatingAz1Panel = false;
     }
     return;
   }

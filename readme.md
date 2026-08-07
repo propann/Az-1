@@ -1,6 +1,6 @@
-# Az-1 / Totem
+# Az-1
 
-Az-1, aussi appelé Totem, est une station musicale autonome construite autour de
+Az-1 est une station musicale autonome construite autour de
 deux cartes Teensy 4.1. Chaque carte possède un rôle et un firmware distincts :
 
 - le **Teensy maître** exécute MicroDexed-touch, produit le son et gère l'écran
@@ -8,7 +8,7 @@ deux cartes Teensy 4.1. Chaque carte possède un rôle et un firmware distincts 
 - le **Teensy contrôleur** lit le clavier et les commandes physiques, pilote les
   deux écrans OLED et transmet les événements MIDI au maître.
 
-La version présente dans ce dépôt est la référence logicielle du matériel Totem
+La version présente dans ce dépôt est la référence logicielle du matériel Az-1
 installé. Le câblage et la matrice de boutons sont figés : les adaptations doivent
 être réalisées dans le logiciel sans reprendre le câblage officiel d'un autre
 projet.
@@ -60,7 +60,7 @@ Le contrôleur ne génère aucun son. Le maître est l'instrument et le moteur a
 - Teensy 4.1 ;
 - configuration PSRAM et écran tactile capacitif ;
 - moteur audio MicroDexed-touch ;
-- périphériques audio et écran définis par la configuration `totem_master`.
+- périphériques audio et écran définis par la configuration `az1_master`.
 
 ### Contrôleur
 
@@ -90,7 +90,7 @@ sur le port série USB à 115 200 bauds.
 | Encodeurs | CC relatif `0x01` / `0x41` | 16 privé |
 | Boutons et transport | CC 0 / 127 | 16 privé |
 
-Le canal 16 est réservé au panneau Totem. Le maître intercepte ces messages avant
+Le canal 16 est réservé au panneau Az-1. Le maître intercepte ces messages avant
 le routage vers les moteurs de synthèse, ce qui évite de modifier accidentellement
 le second moteur Dexed.
 
@@ -129,7 +129,7 @@ Depuis la racine du dépôt :
 
 ```powershell
 # Firmware du maître
-pio run -e totem_master
+pio run -e az1_master
 
 # Firmware du clavier/contrôleur
 pio run -d firmware_slave
@@ -139,7 +139,7 @@ Fichiers produits :
 
 | Carte | Fichier |
 | --- | --- |
-| Maître | `.pio/build/totem_master/mdt_TOTEM-MASTER_1_9_925.hex` |
+| Maître | `.pio/build/az1_master/mdt_AZ1-MASTER_1_9_925.hex` |
 | Contrôleur | `firmware_slave/.pio/build/teensy41/firmware.hex` |
 
 ## Flash des deux Teensy
@@ -149,7 +149,7 @@ uniquement d'après l'ordre d'apparition des ports série.
 
 ```powershell
 # Maître
-pio run -e totem_master -t upload
+pio run -e az1_master -t upload
 
 # Contrôleur
 pio run -d firmware_slave -t upload
@@ -215,7 +215,7 @@ La procédure complète est maintenue dans [`docs/STATUS.md`](docs/STATUS.md).
 ### Les OLED fonctionnent mais aucun son ne sort
 
 - vérifier que **START DAW** a été sélectionné ;
-- vérifier que le maître utilise bien le firmware `totem_master` ;
+- vérifier que le maître utilise bien le firmware `az1_master` ;
 - contrôler la masse commune et la liaison Serial1 ;
 - tester la sortie USB MIDI du contrôleur pour séparer le clavier du maître.
 

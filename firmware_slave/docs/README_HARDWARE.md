@@ -1,4 +1,4 @@
-# Documentation matérielle Totem Slave (Hack Easy‑Wire)
+# Documentation matérielle du contrôleur Az-1 (Hack Easy-Wire)
 
 ⚠️ Spécifique au PCB modifié (ne pas flasher sur un LMN‑3 stock).
 

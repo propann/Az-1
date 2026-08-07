@@ -122,7 +122,7 @@ HardwareSerial &masterSerial = Serial1;      // Lien physique vers le Maître
 
 // --- MIDI OUT (USB + Serial1) ---
 constexpr uint8_t MIDI_CH_NOTES = 1;   // Canal pour les notes
-// Canal interne reserve au panneau Totem. Le maitre l'intercepte avant le
+// Canal interne reserve au panneau Az-1. Le maitre l'intercepte avant le
 // routage vers les moteurs de synthese (le canal 2 appartient au Dexed 2).
 constexpr uint8_t MIDI_CH_PANEL = 16;
 constexpr uint8_t MIDI_CH_CC    = MIDI_CH_PANEL;

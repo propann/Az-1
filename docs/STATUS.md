@@ -1,4 +1,4 @@
-# Az-1 / Totem — état d'avancement
+# Az-1 — état d'avancement
 
 Dernière mise à jour : 7 août 2026.
 
@@ -10,7 +10,7 @@ avec les deux Teensy flashés.
 
 | Domaine | État | Validation |
 | --- | --- | --- |
-| Firmware maître MicroDexed-touch | Opérationnel | Compilation `totem_master` réussie |
+| Firmware maître MicroDexed-touch | Opérationnel | Compilation `az1_master` réussie |
 | Firmware clavier/contrôleur | Opérationnel | Compilation `teensy41` réussie |
 | Câblage et matrice 5 x 14 | Figés | Affectations conservées à l'identique |
 | Liaison interne MIDI | Corrigée | Revue du code et compilation réussies |
@@ -35,12 +35,12 @@ avec les deux Teensy flashés.
 ## Matériel immuable
 
 Les broches, les cinq lignes, les quatorze colonnes et le contenu de `midiMap`
-sont les références du matériel Totem installé. Ils ne doivent pas être remplacés
+sont les références du matériel Az-1 installé. Ils ne doivent pas être remplacés
 par le câblage d'un autre projet ou d'un LMN-3 officiel.
 
 ## Validation matérielle restante
 
-1. Flasher le maître avec le build `totem_master`.
+1. Flasher le maître avec le build `az1_master`.
 2. Flasher le contrôleur avec le build `firmware_slave`.
 3. Démarrer les cartes dans les deux ordres possibles et vérifier le son.
 4. Contrôler Note On/Off pour chaque touche et plusieurs accords simultanés.

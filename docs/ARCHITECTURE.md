@@ -1,4 +1,4 @@
-# Az-1 / Totem architecture
+# Architecture Az-1
 
 ## The short version
 
@@ -45,7 +45,7 @@ music**.
 ## Master Teensy
 
 The master runs the MicroDexed-touch based firmware. It is the actual musical
-instrument. Its supported Totem build is the `totem_master` PlatformIO
+instrument. Its supported Az-1 build is the `az1_master` PlatformIO
 environment, currently derived from the PSRAM capacitive-touch configuration.
 
 Main functions:
@@ -63,13 +63,13 @@ Main functions:
 Build from the repository root:
 
 ```powershell
-pio run -e totem_master
+pio run -e az1_master
 ```
 
 Output:
 
 ```text
-.pio/build/totem_master/mdt_TOTEM-MASTER_1_9_925.hex
+.pio/build/az1_master/mdt_AZ1-MASTER_1_9_925.hex
 ```
 
 Flash only this image to the **master Teensy**.
@@ -152,8 +152,8 @@ on the order in which serial ports appear.
 ### Master
 
 ```powershell
-pio run -e totem_master
-pio run -e totem_master -t upload
+pio run -e az1_master
+pio run -e az1_master -t upload
 ```
 
 Expected result: touchscreen UI starts and audio engines become available.
@@ -179,7 +179,7 @@ Expected result: both OLEDs start and the local menu appears.
 
 ## Fixed keyboard hardware
 
-The Totem controller has individual matrix diodes, allowing normal polyphonic
+The Az-1 controller has individual matrix diodes, allowing normal polyphonic
 chords without software anti-ghost filtering. Its installed Easy-Wire routing is
 the only hardware reference. All active row and column assignments are defined
 in `firmware_slave/src/slave/config.h`.
@@ -190,7 +190,7 @@ in `firmware_slave/src/slave/config.h`.
 
 - Confirm that **START DAW** was selected.
 - Test USB MIDI from the slave to separate keyboard scanning from the master link.
-- Verify that the master is running `totem_master`, not the slave image.
+- Verify that the master is running `az1_master`, not the slave image.
 - Check the Serial1 connection and common electrical ground.
 
 ### A note remains sounding
