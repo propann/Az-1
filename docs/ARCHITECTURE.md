@@ -166,7 +166,7 @@ Expected result: both OLEDs start and the local menu appears.
 - no OLED transfer in the normal keyboard scan;
 - joystick center calibration and dead zone;
 - no text bytes in the internal MIDI stream;
-- an invalid `-1` sentinel for unused matrix positions.
+- the original `DUMMY = 31` matrix sentinel, filtered before transmission.
 
 ## Fixed keyboard hardware
 

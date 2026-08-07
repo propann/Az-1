@@ -38,7 +38,8 @@ serial monitor at 115200 baud, so text cannot corrupt the master MIDI stream.
 - Leaving DAW or hardware-test mode sends CC 123 (All Notes Off).
 - OLED rendering is not performed during normal DAW scanning.
 - The joystick center is sampled 32 times at startup and uses a dead zone.
-- Unused matrix positions use `-1`, outside the valid MIDI range.
+- Unused matrix positions retain the original Totem `DUMMY = 31` sentinel and
+  are filtered before MIDI transmission.
 - The installed 1N4148 diode per switch allows normal polyphonic chords without
   software anti-ghost filtering.
 
