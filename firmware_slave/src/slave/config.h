@@ -42,7 +42,8 @@ const int CONTROL_BUTTON = 112;
 const int OCTAVE_CHANGE = 117;
 const int PLUS_BUTTON = 118;
 const int MINUS_BUTTON = 119;
-const int DUMMY = 31;
+// Sentinel outside the MIDI 0..127 range; never collides with a valid CC.
+const int DUMMY = -1;
 
 // --- CONFIGURATION MATRICE (HACK "EASY-WIRE") ---
 

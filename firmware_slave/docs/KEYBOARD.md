@@ -1,0 +1,78 @@
+# Totem keyboard and control surface
+
+This document describes the fixed Easy-Wire slave hardware and the safeguards
+implemented by its Teensy 4.1 firmware.
+
+## Fixed pinout
+
+| Function | Teensy pins |
+| --- | --- |
+| Matrix rows | 24, 23, 34, 35, 28 |
+| Matrix columns | 9, 8, 7, 4, 3, 2, 16, 17, 25, 33, 13, 41, 40, 36 |
+| Encoder 1 | 5, 6 |
+| Encoder 2 | 29, 30 |
+| Encoder 3 / menu | 31, 32 |
+| Encoder 4 | 26, 27 |
+| Joystick X | A15 |
+| Modulation potentiometer | A0 |
+| OLED I2C | SDA 18, SCL 19; addresses 0x3C and 0x3D |
+| Master MIDI link | Serial1, 2,000,000 baud |
+
+Do not change these assignments without a matching wiring revision.
+
+## MIDI routing
+
+- note keys (matrix rows 3 and 4): channel 1;
+- transport and function buttons (rows 0 to 2): CC on channel 2;
+- encoders: relative CC values on channel 1;
+- joystick: pitch bend on channel 1;
+- modulation potentiometer: CC 1 on channel 1.
+
+Serial1 carries raw MIDI bytes only. Human-readable diagnostics use the USB
+serial monitor at 115200 baud, so text cannot corrupt the master MIDI stream.
+
+## Keyboard safeguards
+
+- Every matrix key has an independent 8 ms debounce timer.
+- Note state is tracked so mode changes can release every active note.
+- Leaving DAW or hardware-test mode sends CC 123 (All Notes Off).
+- OLED rendering is not performed during normal DAW scanning.
+- The joystick center is sampled 32 times at startup and uses a dead zone.
+- Unused matrix positions use `-1`, outside the valid MIDI range.
+
+## Operating modes
+
+1. **Menu:** encoder 3 selects an item; Row 0 / Column 13 validates it.
+2. **DAW:** the complete matrix and all encoders continuously emit MIDI.
+3. **Hardware test:** key coordinates, pins and codes appear on the OLED and USB
+   serial monitor.
+4. **Info:** local firmware information.
+
+Hold Row 0 / Column 13 for 1.2 seconds in DAW mode, or 0.8 seconds in diagnostic
+mode, to return to the menu.
+
+## Validation checklist
+
+After flashing, test in this order:
+
+1. Boot with the joystick physically centered.
+2. Select START DAW and verify every key produces one Note On and one Note Off.
+3. Hold several notes, exit DAW, and verify no note remains sounding.
+4. Rotate every encoder in both directions and verify relative CC messages.
+5. Move and release the joystick; pitch bend must return to exactly 8192.
+6. Test three-key and four-key combinations across different rows and columns.
+
+If step 6 produces an extra note, the fixed matrix is ghosting. Without a diode
+per switch, firmware can only reject ambiguous combinations; it cannot preserve
+every possible chord while also identifying the phantom key with certainty.
+
+## Build and flash
+
+From the repository root:
+
+```powershell
+pio run -d firmware_slave
+pio run -d firmware_slave -t upload
+```
+
+The build output is `firmware_slave/.pio/build/teensy41/firmware.hex`.

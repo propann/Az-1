@@ -1,3 +1,64 @@
+# Az-1 / Totem
+
+Az-1 is a standalone Teensy 4.1 musical workstation built from two firmwares:
+
+- **Master:** the MicroDexed-touch audio engine, touchscreen UI, sequencers and synthesis;
+- **Slave:** the fixed-hardware keyboard/control surface, two OLED displays, four encoders, joystick and a 5 x 14 key matrix.
+
+The PC version in this repository is the reference implementation. The hardware
+pinout is fixed; compatibility improvements are implemented in software.
+
+## Build
+
+PlatformIO is required. From the repository root:
+
+```powershell
+# Master (PSRAM + capacitive touchscreen reference configuration)
+pio run -e totem_master
+
+# Keyboard/control-surface slave
+pio run -d firmware_slave
+```
+
+Generated files:
+
+- master: `.pio/build/totem_master/mdt_TOTEM-MASTER_1_9_925.hex`;
+- slave: `firmware_slave/.pio/build/teensy41/firmware.hex`.
+
+Do not flash the slave firmware on an unmodified stock LMN-3. Its pinout targets
+the fixed Totem Easy-Wire hardware documented in
+[`firmware_slave/docs/KEYBOARD.md`](firmware_slave/docs/KEYBOARD.md).
+
+## Runtime overview
+
+The slave starts in a local menu. Select **START DAW** to enable continuous MIDI
+scanning. Notes are sent on channel 1; transport/control buttons use channel 2.
+USB MIDI and the 2 Mbaud Serial1 link are emitted in parallel. Hold the menu key
+(matrix Row 0 / Column 13) for 1.2 seconds to leave DAW mode safely; the firmware
+sends Note Off for every active note plus MIDI All Notes Off.
+
+The key scanner uses per-key 8 ms software debounce. OLED updates are disabled
+inside the normal playing scan so display traffic cannot delay note events.
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `MicroDexed-touch/` | Master audio/UI firmware |
+| `firmware_slave/` | Keyboard and control-surface PlatformIO project |
+| `third-party/` | Pinned embedded libraries used by the master |
+| `addon/` | SD-card content and presets |
+| `release/` | Prebuilt firmware images |
+| `doc/`, `stl/` | Manuals, hardware references and enclosure files |
+
+## Hardware limitation
+
+The firmware cannot add matrix diodes that are not present physically. Software
+debounce prevents contact bounce, but diode-less matrix ghosting may still limit
+some multi-key combinations. See the keyboard document for the test procedure.
+
+## Upstream MicroDexed-touch information
+
 > NOTE: Microdexed-touch is capable of generating audio with a large dynamic range, the extremes of which can cause damage to loudspeakers or other components, and also to your hearing.
 > Please be specially careful when activating the MultiBand Compressor. Depending on it's settings, this easily can increase the perceived output loudness by 10x or even more.<br>
 > Set the volume **on your amplifier to zero** and then increase the volume in slow steps, to avoid taking any risk hurting your ears or your equipment.

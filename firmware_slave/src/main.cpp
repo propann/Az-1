@@ -51,6 +51,10 @@ const int midiMap[ROW_COUNT][COL_COUNT] = {
     {53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76},
 };
 bool prevState[ROW_COUNT][COL_COUNT] = {};
+bool rawState[ROW_COUNT][COL_COUNT] = {};
+unsigned long rawChangedAt[ROW_COUNT][COL_COUNT] = {};
+constexpr unsigned long KEY_DEBOUNCE_MS = 8;
+bool activeNotes[128] = {};
 // Gestion de la touche unique (Row0/Col13) : clic court = entrer, appui long = sortir
 constexpr uint8_t KEY_ROW_MENU = 0;
 constexpr uint8_t KEY_COL_MENU = 13;
@@ -103,8 +107,6 @@ U8G2_SSD1306_128X64_NONAME_F_HW_I2C rightEye(U8G2_R2, U8X8_PIN_NONE);
 
 // --- DEBUT INTEGRATION TEENSY MAITRE ---
 HardwareSerial &masterSerial = Serial1;      // Lien physique vers le Maître
-bool isMasterConnected = false;              // État de la liaison
-const unsigned long MASTER_HANDSHAKE_TIMEOUT_MS = 200;
 // --- FIN INTEGRATION ---
 
 // --- MIDI OUT (USB + Serial1) ---
@@ -115,11 +117,15 @@ constexpr uint8_t MIDI_VEL_DEFAULT = 100;
 
 int lastJoy = -1;
 int lastMod = -1;
+int joystickCenter = 512;
+constexpr int JOYSTICK_DEADZONE = 14;
 
 inline void sendNote(bool pressed, uint8_t note) {
     uint8_t status = (pressed ? 0x90 : 0x80) | (MIDI_CH_NOTES - 1);
     masterSerial.write(status); masterSerial.write(note); masterSerial.write(pressed ? MIDI_VEL_DEFAULT : 0);
-    usbMIDI.sendNoteOn(note, pressed ? MIDI_VEL_DEFAULT : 0, MIDI_CH_NOTES);
+    if (pressed) usbMIDI.sendNoteOn(note, MIDI_VEL_DEFAULT, MIDI_CH_NOTES);
+    else usbMIDI.sendNoteOff(note, 0, MIDI_CH_NOTES);
+    activeNotes[note] = pressed;
 }
 
 inline void sendCC(uint8_t cc, uint8_t val, uint8_t ch) {
@@ -140,11 +146,19 @@ inline void sendPitchBend(uint16_t bend, uint8_t ch) {
     usbMIDI.sendPitchBend(bend - 8192, ch);
 }
 
+void allNotesOff() {
+    for (uint8_t note = 0; note < 128; ++note) {
+        if (activeNotes[note]) sendNote(false, note);
+    }
+    sendCC(123, 0, MIDI_CH_NOTES);
+}
+
 // ============================================================
 // 2. SYSTÈME DE MENU (LOGIQUE)
 // ============================================================
 enum SystemState {
     STATE_MENU,
+    STATE_DAW,
     STATE_TEST_HARDWARE,
     STATE_INFO
 };
@@ -200,6 +214,65 @@ void drawInfo() {
 // ============================================================
 // 4. LE TEST HARDWARE (SÉCURISÉ)
 // ============================================================
+void scanMatrix(bool showDiagnostic) {
+    bool diagnosticPending = false;
+    uint8_t diagnosticRow = 0, diagnosticCol = 0;
+    bool diagnosticPressed = false;
+    const unsigned long now = millis();
+
+    for (uint8_t r = 0; r < ROW_COUNT; ++r) {
+        for (uint8_t rr = 0; rr < ROW_COUNT; ++rr) digitalWrite(rowPins[rr], rr == r ? LOW : HIGH);
+        delayMicroseconds(40);
+        for (uint8_t c = 0; c < COL_COUNT; ++c) {
+            const bool pressed = digitalRead(colPins[c]) == LOW;
+            if (pressed != rawState[r][c]) {
+                rawState[r][c] = pressed;
+                rawChangedAt[r][c] = now;
+            }
+            if (pressed != prevState[r][c] && (now - rawChangedAt[r][c]) >= KEY_DEBOUNCE_MS) {
+                prevState[r][c] = pressed;
+                const int code = midiMap[r][c];
+                if (code != DUMMY) {
+                    if (r >= 3) sendNote(pressed, static_cast<uint8_t>(code));
+                    else sendCC(static_cast<uint8_t>(code), pressed ? 127 : 0, MIDI_CH_CC);
+                }
+                diagnosticPending = showDiagnostic;
+                diagnosticRow = r;
+                diagnosticCol = c;
+                diagnosticPressed = pressed;
+                Serial.print("[KEY] "); Serial.print(pressed ? "DOWN" : "UP");
+                Serial.print(" R"); Serial.print(r); Serial.print(" C"); Serial.print(c);
+                Serial.print(" PIN "); Serial.print(colPins[c]);
+                Serial.print(" CODE "); Serial.println(code);
+            }
+        }
+    }
+    for (uint8_t r = 0; r < ROW_COUNT; ++r) digitalWrite(rowPins[r], HIGH);
+
+    if (diagnosticPending) {
+        const int code = midiMap[diagnosticRow][diagnosticCol];
+        rightEye.clearBuffer();
+        rightEye.setFont(u8g2_font_6x12_tr);
+        rightEye.drawStr(0, 12, diagnosticPressed ? "KEY DOWN" : "KEY UP");
+        rightEye.setCursor(0, 26); rightEye.print("ROW: "); rightEye.print(diagnosticRow);
+        rightEye.setCursor(0, 38); rightEye.print("COL: "); rightEye.print(diagnosticCol);
+        rightEye.setCursor(0, 50); rightEye.print("PIN: "); rightEye.print(colPins[diagnosticCol]);
+        rightEye.setCursor(0, 62); rightEye.print("CODE: "); rightEye.print(code);
+        rightEye.sendBuffer();
+    }
+}
+
+void scanEncoders() {
+    const long n1 = enc1.read();
+    const long n2 = enc2.read();
+    const long n3 = enc3.read();
+    const long n4 = enc4.read();
+    if (n1 != pos1) { sendCCRelative(74, n1 - pos1, MIDI_CH_ENC); pos1 = n1; }
+    if (n2 != pos2) { sendCCRelative(71, n2 - pos2, MIDI_CH_ENC); pos2 = n2; }
+    if (n3 != pos3) { sendCCRelative(91, n3 - pos3, MIDI_CH_ENC); pos3 = n3; }
+    if (n4 != pos4) { sendCCRelative(7, n4 - pos4, MIDI_CH_ENC); pos4 = n4; }
+}
+
 void runHardwareTest() {
     // A. JOYSTICK & BARRES (Ecran Gauche)
     static int joyPrev = -1;
@@ -251,57 +324,18 @@ void runHardwareTest() {
     }
 
     // C. MATRICE (Scan)
+    scanMatrix(true);
     bool exitToMenu = false;
-    for (uint8_t r = 0; r < ROW_COUNT; ++r) {
-        for (uint8_t rr = 0; rr < ROW_COUNT; ++rr) digitalWrite(rowPins[rr], rr == r ? LOW : HIGH);
-        delayMicroseconds(40);
-        for (uint8_t c = 0; c < COL_COUNT; ++c) {
-            const bool pressed = (digitalRead(colPins[c]) == LOW);
-            if (pressed != prevState[r][c]) {
-                rightEye.clearBuffer();
-                rightEye.setFont(u8g2_font_6x12_tr);
-                rightEye.drawStr(0, 12, pressed ? "KEY DOWN" : "KEY UP");
-                rightEye.setCursor(0, 26); rightEye.print("ROW: "); rightEye.print(r);
-                rightEye.setCursor(0, 38); rightEye.print("COL: "); rightEye.print(c);
-                rightEye.setCursor(0, 50); rightEye.print("PIN: "); rightEye.print(colPins[c]);
-                rightEye.setCursor(0, 62); rightEye.print("CC: "); rightEye.print(midiMap[r][c]); rightEye.print(" "); rightEye.print(buttonName(midiMap[r][c]));
-                rightEye.sendBuffer();
-                Serial.print("[KEY] "); Serial.print(pressed ? "DOWN" : "UP");
-                Serial.print(" R"); Serial.print(r); Serial.print(" C"); Serial.print(c);
-                Serial.print(" PIN "); Serial.print(colPins[c]);
-                Serial.print(" CC "); Serial.print(midiMap[r][c]);
-                Serial.print(" ("); Serial.print(buttonName(midiMap[r][c])); Serial.println(")");
-
-                // Envoi MIDI selon la zone
-                int code = midiMap[r][c];
-                if (code != DUMMY) {
-                    if (r >= 3) {
-                        // Notes (rows 3-4) sur canal 1
-                        sendNote(pressed, static_cast<uint8_t>(code));
-                    } else {
-                        // CC/transport sur canal 2
-                        sendCC(static_cast<uint8_t>(code), pressed ? 127 : 0, MIDI_CH_CC);
-                    }
-                }
-            }
-            // Appui long sur la touche dédiée (Row0/Col13) pour sortir du test
-            if (r == KEY_ROW_MENU && c == KEY_COL_MENU) {
-                if (pressed && !keyMenuPressed) {
-                    keyMenuPressed = true;
-                    keyMenuPressStart = millis();
-                }
-                if (pressed && keyMenuPressed && (millis() - keyMenuPressStart) >= 800) {
-                    exitToMenu = true;
-                }
-                if (!pressed && keyMenuPressed) {
-                    keyMenuPressed = false;
-                }
-            }
-            prevState[r][c] = pressed;
-        }
+    const bool debouncedMenuPressed = prevState[KEY_ROW_MENU][KEY_COL_MENU];
+    if (debouncedMenuPressed && !keyMenuPressed) {
+        keyMenuPressed = true;
+        keyMenuPressStart = millis();
     }
-    for (uint8_t rr = 0; rr < ROW_COUNT; ++rr) digitalWrite(rowPins[rr], HIGH);
+    if (debouncedMenuPressed && keyMenuPressed && (millis() - keyMenuPressStart) >= 800) exitToMenu = true;
+    if (!debouncedMenuPressed) keyMenuPressed = false;
+
     if (exitToMenu) {
+        allNotesOff();
         currentState = STATE_MENU;
         drawMenu();
         return;
@@ -317,21 +351,17 @@ void setup() {
     Serial.begin(115200);
     // --- DEBUT INTEGRATION TEENSY MAITRE ---
     masterSerial.begin(2000000); // Lien rapide vers le Maître
-    unsigned long t0 = millis();
-    masterSerial.println("READY");
-    while ((millis() - t0) < MASTER_HANDSHAKE_TIMEOUT_MS && !masterSerial.available()) {
-        delay(1);
-    }
-    if (masterSerial.available()) {
-        String resp = masterSerial.readStringUntil('\n');
-        resp.trim();
-        if (resp == "ACK") {
-            isMasterConnected = true;
-        }
-    }
-    Serial.println(isMasterConnected ? "[MASTER] ACK recu" : "[MASTER] Pas de Maitre (mode autonome)");
+    // Keep Serial1 MIDI-clean: no ASCII handshake bytes are injected into the
+    // stream. USB MIDI remains available when the master is disconnected.
+    Serial.println("[MASTER] Serial1 MIDI ready");
     // --- FIN INTEGRATION ---
     pinMode(JOYSTICK_X_PIN, INPUT);
+    long centerAccumulator = 0;
+    for (uint8_t i = 0; i < 32; ++i) {
+        centerAccumulator += analogRead(JOYSTICK_X_PIN);
+        delay(2);
+    }
+    joystickCenter = constrain(centerAccumulator / 32, 64, 959);
 
     // Matrice Init
     for (uint8_t c = 0; c < COL_COUNT; ++c) pinMode(colPins[c], INPUT_PULLUP);
@@ -343,6 +373,9 @@ void setup() {
     // Ecrans Init
     leftEye.setI2CAddress(0x3C * 2); leftEye.begin();
     rightEye.setI2CAddress(0x3D * 2); rightEye.begin();
+
+    // Avoid a spurious encoder event on the first loop.
+    pos1 = enc1.read(); pos2 = enc2.read(); pos3 = enc3.read(); pos4 = enc4.read();
     
     drawMenu();
 }
@@ -350,10 +383,13 @@ void setup() {
 void loop() {
     // Envoi continu des axes même hors test
     int joyNow = analogRead(JOYSTICK_X_PIN);
+    if (abs(joyNow - joystickCenter) <= JOYSTICK_DEADZONE) joyNow = joystickCenter;
     if (lastJoy < 0 || abs(joyNow - lastJoy) > 8) {
         lastJoy = joyNow;
-        int remapped = map(joyNow, 0, 1023, 1023, 0);
-        uint16_t bend = map(remapped, 0, 1023, 0, 16383);
+        uint16_t bend;
+        if (joyNow == joystickCenter) bend = 8192;
+        else if (joyNow < joystickCenter) bend = map(joyNow, 0, joystickCenter - JOYSTICK_DEADZONE, 16383, 8192);
+        else bend = map(joyNow, joystickCenter + JOYSTICK_DEADZONE, 1023, 8192, 0);
         sendPitchBend(bend, MIDI_CH_NOTES);
     }
     int modNow = analogRead(VOLUME_POT_PIN);
@@ -406,9 +442,10 @@ void loop() {
         if (validate) {
             if (menuSelection == 0) {
                 // START DAW
-                rightEye.clearBuffer(); rightEye.drawStr(10,30,"DAW LOADING..."); rightEye.sendBuffer();
-                delay(1000);
-                drawMenu();
+                currentState = STATE_DAW;
+                keyMenuPressed = false;
+                rightEye.clearBuffer(); rightEye.drawStr(10,30,"DAW / MIDI ACTIVE"); rightEye.sendBuffer();
+                leftEye.clearBuffer(); leftEye.drawStr(10,30,"TOTEM READY"); leftEye.sendBuffer();
             }
             else if (menuSelection == 1) {
                 // START TEST
@@ -425,6 +462,25 @@ void loop() {
         }
     }
     
+    // --- MODE DAW : scan MIDI permanent, sans rafraichissement OLED bloquant ---
+    else if (currentState == STATE_DAW) {
+        scanMatrix(false);
+        scanEncoders();
+        const bool menuPressed = prevState[KEY_ROW_MENU][KEY_COL_MENU];
+        if (menuPressed && !keyMenuPressed) {
+            keyMenuPressed = true;
+            keyMenuPressStart = millis();
+        }
+        if (menuPressed && keyMenuPressed && (millis() - keyMenuPressStart) >= 1200) {
+            sendCC(static_cast<uint8_t>(midiMap[KEY_ROW_MENU][KEY_COL_MENU]), 0, MIDI_CH_CC);
+            allNotesOff();
+            keyMenuPressed = false;
+            currentState = STATE_MENU;
+            drawMenu();
+        }
+        if (!menuPressed) keyMenuPressed = false;
+    }
+
     // --- MODE INFO ---
     else if (currentState == STATE_INFO) {
         // Appui long sur la touche dédiée (Row0/Col13) pour sortir
