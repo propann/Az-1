@@ -19,6 +19,7 @@ du code tiers reste dans les répertoires concernés.
 
 ### Ajouté
 
+- index de documentation et registre professionnel des idées mises en attente ;
 - remplacement du README amont en anglais par une documentation complète du
   projet Az-1 en français ;
 - MIDI Active Sensing toutes les 300 ms sur la liaison interne ;

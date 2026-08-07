@@ -21,7 +21,9 @@ ont été harmonisés.
 
 - [État d'avancement et essais restant à faire](docs/STATUS.md)
 - [Journal des changements](CHANGELOG.md)
+- [Index de la documentation](docs/README.md)
 - [Architecture détaillée](docs/ARCHITECTURE.md)
+- [Registre des idées mises en attente](docs/IDEES.md)
 - [Documentation du clavier](firmware_slave/docs/KEYBOARD.md)
 - [Câblage matériel du contrôleur](firmware_slave/docs/README_HARDWARE.md)
 

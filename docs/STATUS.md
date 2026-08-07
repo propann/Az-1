@@ -59,6 +59,9 @@ par le câblage d'un autre projet ou d'un LMN-3 officiel.
 - ajouter un banc de tests MIDI automatisés sans modifier le matériel ;
 - produire des binaires de release seulement après validation sur les deux cartes.
 
+Les propositions hors périmètre actif sont conservées séparément dans
+[`IDEES.md`](IDEES.md). Elles ne constituent pas des tâches planifiées.
+
 ## Règle de mise à jour
 
 Après chaque évolution, mettre à jour ce fichier, `CHANGELOG.md` et la
