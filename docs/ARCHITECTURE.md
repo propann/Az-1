@@ -170,11 +170,10 @@ Expected result: both OLEDs start and the local menu appears.
 
 ## Fixed keyboard hardware
 
-The Totem controller is derived from LMN-3 hardware and has individual matrix
-diodes, allowing normal polyphonic chords without software anti-ghost filtering.
-Its installed Easy-Wire routing is authoritative; the official LMN-3 schematic
-must not be used to overwrite it. All active Totem row and column assignments are
-defined in `firmware_slave/src/slave/config.h`.
+The Totem controller has individual matrix diodes, allowing normal polyphonic
+chords without software anti-ghost filtering. Its installed Easy-Wire routing is
+the only hardware reference. All active row and column assignments are defined
+in `firmware_slave/src/slave/config.h`.
 
 ## Troubleshooting
 
