@@ -1,35 +1,34 @@
 # Firmware du contrôleur Az-1
 
-This directory contains the firmware for the **slave Teensy 4.1**, not the audio
-engine. It scans the fixed keyboard and controls, drives the two OLED displays,
-and sends MIDI to the separate master Teensy.
+Ce dossier contient le firmware du **Teensy 4.1 contrôleur**, pas celui du moteur
+audio. Il scanne le clavier et les commandes fixes, pilote les deux écrans OLED
+et transmet les événements MIDI au Teensy maître.
 
-The master firmware lives in `../MicroDexed-touch/`. A complete explanation of
-both boards is available in [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md),
-and the fixed keyboard pinout is documented in
+Le firmware maître se trouve dans `../MicroDexed-touch/`. L'architecture des
+deux cartes est décrite dans
+[`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) et le brochage fixe dans
 [`docs/KEYBOARD.md`](docs/KEYBOARD.md).
 
-Build this firmware from the repository root with:
+Compiler depuis la racine du dépôt avec :
 
 ```powershell
 pio run -d firmware_slave
 ```
 
-Do not flash this image to the master Teensy or to any controller whose wiring
-has not been verified against `src/slave/config.h`.
+Ne pas flasher cette image sur le Teensy maître ni sur un contrôleur dont le
+câblage n'a pas été vérifié avec `src/slave/config.h`.
 
-## Project rule
+## Règle du projet
 
-This firmware follows the installed Az-1 hardware only. Do not import pinouts,
-matrix layouts or encoder ordering from another project. When documentation and
-the physical unit disagree, measure the Az-1 hardware and update the local
-configuration deliberately.
+Ce firmware suit uniquement le matériel Az-1 installé. Ne pas importer le
+brochage, la matrice ou l'ordre des encodeurs d'un autre projet. En cas d'écart
+entre un document et la machine, mesurer le matériel avant toute correction.
 
 ## Dependencies
 
-- [Control Surface](https://github.com/tttapa/Control-Surface)
 - [U8g2](https://github.com/olikraus/u8g2)
+- bibliothèque Encoder fournie par l'environnement Teensy ;
 - [PlatformIO](https://platformio.org/)
 
-The firmware is distributed under the license included in this directory.
+Le firmware est distribué sous la licence présente dans ce dossier.
 

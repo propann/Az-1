@@ -55,7 +55,9 @@ bool prevState[ROW_COUNT][COL_COUNT] = {};
 bool rawState[ROW_COUNT][COL_COUNT] = {};
 unsigned long rawChangedAt[ROW_COUNT][COL_COUNT] = {};
 constexpr unsigned long KEY_DEBOUNCE_MS = 8;
-bool activeNotes[128] = {};
+constexpr uint8_t NO_ACTIVE_NOTE = 0xFF;
+uint8_t activeNoteCount[128] = {};
+uint8_t keyActiveNote[ROW_COUNT][COL_COUNT];
 // Gestion de la touche unique (Row0/Col13) : clic court = entrer, appui long = sortir
 constexpr uint8_t KEY_ROW_MENU = 0;
 constexpr uint8_t KEY_COL_MENU = 13;
@@ -138,12 +140,25 @@ constexpr unsigned long MIDI_STATE_REFRESH_MS = 1000;
 unsigned long lastMidiHeartbeatAt = 0;
 unsigned long lastMidiStateRefreshAt = 0;
 
-inline void sendNote(bool pressed, uint8_t note) {
+inline void writeNoteMessage(bool pressed, uint8_t note) {
     uint8_t status = (pressed ? 0x90 : 0x80) | (MIDI_CH_NOTES - 1);
     masterSerial.write(status); masterSerial.write(note); masterSerial.write(pressed ? MIDI_VEL_DEFAULT : 0);
     if (pressed) usbMIDI.sendNoteOn(note, MIDI_VEL_DEFAULT, MIDI_CH_NOTES);
     else usbMIDI.sendNoteOff(note, 0, MIDI_CH_NOTES);
-    activeNotes[note] = pressed;
+}
+
+inline void sendNote(bool pressed, uint8_t note) {
+    if (pressed) {
+        if (activeNoteCount[note] < 0xFF) ++activeNoteCount[note];
+        writeNoteMessage(true, note);
+        return;
+    }
+
+    if (activeNoteCount[note] == 0) return;
+    --activeNoteCount[note];
+    // Deux touches physiques peuvent partager la meme note dans midiMap. La
+    // note reste active tant que la derniere de ces touches n'est pas relachee.
+    if (activeNoteCount[note] == 0) writeNoteMessage(false, note);
 }
 
 inline void sendCC(uint8_t cc, uint8_t val, uint8_t ch) {
@@ -153,7 +168,8 @@ inline void sendCC(uint8_t cc, uint8_t val, uint8_t ch) {
 
 inline void sendCCRelative(uint8_t cc, int delta, uint8_t ch) {
     if (delta == 0) return;
-    uint8_t val = delta > 0 ? 0x01 : 0x41; // relatif signe/binaire: +1 / -1
+    const uint8_t magnitude = static_cast<uint8_t>(min(labs(delta), 63L));
+    const uint8_t val = delta > 0 ? magnitude : static_cast<uint8_t>(0x40 | magnitude);
     sendCC(cc, val, ch);
 }
 
@@ -166,7 +182,11 @@ inline void sendPitchBend(uint16_t bend, uint8_t ch) {
 
 void allNotesOff() {
     for (uint8_t note = 0; note < 128; ++note) {
-        if (activeNotes[note]) sendNote(false, note);
+        if (activeNoteCount[note] > 0) writeNoteMessage(false, note);
+        activeNoteCount[note] = 0;
+    }
+    for (uint8_t row = 0; row < ROW_COUNT; ++row) {
+        for (uint8_t col = 0; col < COL_COUNT; ++col) keyActiveNote[row][col] = NO_ACTIVE_NOTE;
     }
     sendCC(123, 0, MIDI_CH_NOTES);
 }
@@ -197,7 +217,7 @@ void drawMenu() {
     
     // Titre
     rightEye.setFont(u8g2_font_ncenB10_tr);
-    rightEye.drawStr(20, 15, "LMN-3 SYSTEM");
+    rightEye.drawStr(30, 15, "AZ-1");
     rightEye.drawHLine(0, 18, 128);
 
     // Options
@@ -222,7 +242,7 @@ void drawMenu() {
 void drawInfo() {
     rightEye.clearBuffer();
     rightEye.setFont(u8g2_font_6x12_tr);
-    rightEye.drawStr(0, 10, "LMN-3 CUSTOM");
+    rightEye.drawStr(0, 10, "AZ-1 CONTROLLER");
     rightEye.drawStr(0, 25, "FW: v1.0 Menu");
     rightEye.drawStr(0, 40, "Dev: Codex & You");
     rightEye.drawStr(0, 60, "[CLICK TO EXIT]");
@@ -257,8 +277,15 @@ void handleMatrixEvent(uint8_t row, uint8_t col, bool pressed) {
     if (code == DUMMY) return;
 
     if (row >= 3) {
-        const int transposed = constrain(code + octaveShift * 12, 0, 127);
-        sendNote(pressed, static_cast<uint8_t>(transposed));
+        if (pressed) {
+            const uint8_t note = static_cast<uint8_t>(constrain(code + octaveShift * 12, 0, 127));
+            keyActiveNote[row][col] = note;
+            sendNote(true, note);
+        } else {
+            const uint8_t note = keyActiveNote[row][col];
+            if (note != NO_ACTIVE_NOTE) sendNote(false, note);
+            keyActiveNote[row][col] = NO_ACTIVE_NOTE;
+        }
         return;
     }
 
@@ -297,10 +324,12 @@ void scanMatrix(bool showDiagnostic) {
                 diagnosticRow = r;
                 diagnosticCol = c;
                 diagnosticPressed = pressed;
-                Serial.print("[KEY] "); Serial.print(pressed ? "DOWN" : "UP");
-                Serial.print(" R"); Serial.print(r); Serial.print(" C"); Serial.print(c);
-                Serial.print(" PIN "); Serial.print(colPins[c]);
-                Serial.print(" CODE "); Serial.println(code);
+                if (showDiagnostic) {
+                    Serial.print("[KEY] "); Serial.print(pressed ? "DOWN" : "UP");
+                    Serial.print(" R"); Serial.print(r); Serial.print(" C"); Serial.print(c);
+                    Serial.print(" PIN "); Serial.print(colPins[c]);
+                    Serial.print(" CODE "); Serial.println(code);
+                }
             }
         }
     }
@@ -430,6 +459,7 @@ void setup() {
     for (uint8_t r = 0; r < ROW_COUNT; ++r) {
         pinMode(rowPins[r], OUTPUT);
         digitalWrite(rowPins[r], HIGH);
+        for (uint8_t c = 0; c < COL_COUNT; ++c) keyActiveNote[r][c] = NO_ACTIVE_NOTE;
     }
     
     // Ecrans Init

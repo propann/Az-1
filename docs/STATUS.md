@@ -31,6 +31,9 @@ avec les deux Teensy flashés.
 - anti-rebond indépendant de 8 ms et suivi des notes actives ;
 - All Notes Off lors de la sortie du mode DAW ;
 - quatre branches d'écran, une par encodeur.
+- scanner natif à 600 MHz sans logs dans le chemin musical ;
+- suivi robuste des notes dupliquées et des changements d'octave ;
+- conservation de l'amplitude des rotations rapides d'encodeur.
 
 ## Matériel immuable
 
@@ -50,6 +53,8 @@ par le câblage d'un autre projet ou d'un LMN-3 officiel.
 7. Tester Play, Stop et Record.
 8. Débrancher/rebrancher uniquement l'alimentation du maître et confirmer que le
    joystick et la modulation se resynchronisent en moins d'une seconde.
+9. Exécuter les essais de charge décrits dans
+   [`CONTROLLER_QUALITY.md`](CONTROLLER_QUALITY.md).
 
 ## Prochaines améliorations possibles
 

@@ -9,6 +9,7 @@ avoir une seule source de référence afin d'éviter les versions contradictoire
 | --- | --- | --- |
 | [`STATUS.md`](STATUS.md) | État réel, validations et prochaines actions | Après chaque changement fonctionnel ou essai matériel |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Architecture des deux Teensy et contrat MIDI | Lors d'un changement d'interface ou de responsabilité |
+| [`CONTROLLER_QUALITY.md`](CONTROLLER_QUALITY.md) | Exigences temps réel et critères de validation du contrôleur | Lors d'une optimisation du chemin musical |
 | [`IDEES.md`](IDEES.md) | Idées mises en attente, sans engagement de réalisation | Lorsqu'une idée est ajoutée, évaluée ou promue |
 | [`HARDWARE_HACK.md`](HARDWARE_HACK.md) | Notes historiques sur les adaptations matérielles | Seulement après vérification physique |
 | [`../firmware_slave/docs/KEYBOARD.md`](../firmware_slave/docs/KEYBOARD.md) | Clavier, matrice, protections et protocole du contrôleur | Lors d'un changement du firmware contrôleur |

@@ -7,6 +7,13 @@ du code tiers reste dans les répertoires concernés.
 
 ### Corrigé
 
+- suppression de la limitation héritée à 24 MHz et de la dépendance Control
+  Surface inutilisée dans le contrôleur ;
+- suppression des logs série dans le chemin critique du scan musical ;
+- suivi par compteur des hauteurs présentes plusieurs fois dans la matrice ;
+- mémorisation de la note émise afin de garantir le bon Note Off après une
+  transposition ;
+- transmission de la magnitude des rotations rapides d'encodeur ;
 - uniformisation du nom du projet en `Az-1`, y compris l'environnement
   PlatformIO `az1_master` et le firmware `AZ1-MASTER` ;
 - alignement de Serial1 à 2 000 000 bauds entre le clavier et le maître ;
@@ -19,6 +26,7 @@ du code tiers reste dans les répertoires concernés.
 
 ### Ajouté
 
+- critères professionnels de qualité et de validation du contrôleur ;
 - index de documentation et registre professionnel des idées mises en attente ;
 - remplacement du README amont en anglais par une documentation complète du
   projet Az-1 en français ;
