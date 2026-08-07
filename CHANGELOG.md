@@ -17,6 +17,8 @@ du code tiers reste dans les répertoires concernés.
 
 ### Ajouté
 
+- remplacement du README amont en anglais par une documentation complète du
+  projet Az-1 / Totem en français ;
 - MIDI Active Sensing toutes les 300 ms sur la liaison interne ;
 - menus OLED organisés en quatre branches ;
 - changement d'octave avec CONTROL + encodeur 1 ;

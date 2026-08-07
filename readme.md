@@ -1,231 +1,258 @@
 # Az-1 / Totem
 
-Az-1 is a standalone musical workstation built around **two Teensy 4.1 boards**.
-Each board runs a different firmware and has a different responsibility:
+Az-1, aussi appelé Totem, est une station musicale autonome construite autour de
+deux cartes Teensy 4.1. Chaque carte possède un rôle et un firmware distincts :
 
-- **Master / audio workstation:** generates sound and runs MicroDexed-touch, the
-  touchscreen UI, sequencers, effects and synthesis engines;
-- **Slave / physical controller:** scans the fixed keyboard and controls, drives
-  the two OLED displays, and sends MIDI to the master.
+- le **Teensy maître** exécute MicroDexed-touch, produit le son et gère l'écran
+  tactile, les synthétiseurs, les effets et les séquenceurs ;
+- le **Teensy contrôleur** lit le clavier et les commandes physiques, pilote les
+  deux écrans OLED et transmet les événements MIDI au maître.
 
-The slave is a controller. The master is not merely another controller: it is the
-instrument and audio engine that receives those controls and produces sound.
+La version présente dans ce dépôt est la référence logicielle du matériel Totem
+installé. Le câblage et la matrice de boutons sont figés : les adaptations doivent
+être réalisées dans le logiciel sans reprendre le câblage officiel d'un autre
+projet.
 
-The PC version in this repository is the reference implementation. The hardware
-pinout is fixed; compatibility improvements are implemented in software.
+## État du projet
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the complete two-Teensy
-architecture, connection contract, flashing procedure and troubleshooting guide.
+Les deux firmwares compilent correctement avec PlatformIO. Le protocole MIDI
+interne, la gestion des encodeurs, les protections du clavier et la documentation
+ont été harmonisés.
 
-Project tracking:
+- [État d'avancement et essais restant à faire](docs/STATUS.md)
+- [Journal des changements](CHANGELOG.md)
+- [Architecture détaillée](docs/ARCHITECTURE.md)
+- [Documentation du clavier](firmware_slave/docs/KEYBOARD.md)
+- [Câblage matériel du contrôleur](firmware_slave/docs/README_HARDWARE.md)
 
-- [`docs/STATUS.md`](docs/STATUS.md): current implementation, validation status
-  and remaining hardware tests;
-- [`CHANGELOG.md`](CHANGELOG.md): chronological record of project changes.
+La validation finale doit être effectuée avec les deux Teensy flashés et reliés
+au matériel réel.
 
-## Build
+## Architecture
 
-PlatformIO is required. From the repository root:
+```text
+Clavier, boutons, encodeurs, joystick et modulation
+                         |
+                         v
+              +---------------------+
+              | Teensy contrôleur   |
+              | firmware_slave/     |
+              +----------+----------+
+                         |
+                         | MIDI brut sur Serial1
+                         | 2 000 000 bauds
+                         v
+              +---------------------+
+              | Teensy maître       |
+              | MicroDexed-touch/   |
+              +----------+----------+
+                         |
+                         v
+                    Sortie audio
+```
+
+Le contrôleur ne génère aucun son. Le maître est l'instrument et le moteur audio.
+
+## Matériel pris en charge
+
+### Maître
+
+- Teensy 4.1 ;
+- configuration PSRAM et écran tactile capacitif ;
+- moteur audio MicroDexed-touch ;
+- périphériques audio et écran définis par la configuration `totem_master`.
+
+### Contrôleur
+
+- Teensy 4.1 ;
+- matrice fixe de 5 lignes par 14 colonnes ;
+- une diode individuelle par touche ;
+- quatre encodeurs rotatifs EC11 avec boutons ;
+- joystick de pitch ;
+- potentiomètre de modulation ;
+- deux écrans OLED SSD1306 sur le bus I2C.
+
+Les affectations exactes des broches sont documentées dans
+[`firmware_slave/docs/KEYBOARD.md`](firmware_slave/docs/KEYBOARD.md). Elles ne
+doivent pas être modifiées sans une révision matérielle correspondante.
+
+## Protocole MIDI interne
+
+La liaison entre les deux Teensy utilise `Serial1` à **2 000 000 bauds**. Elle
+transporte uniquement des octets MIDI bruts ; les messages de diagnostic restent
+sur le port série USB à 115 200 bauds.
+
+| Commande | Message | Canal |
+| --- | --- | --- |
+| Touches musicales | Note On / Note Off | 1 |
+| Joystick | Pitch Bend | 1 |
+| Potentiomètre de modulation | CC 1 | 1 |
+| Encodeurs | CC relatif `0x01` / `0x41` | 16 privé |
+| Boutons et transport | CC 0 / 127 | 16 privé |
+
+Le canal 16 est réservé au panneau Totem. Le maître intercepte ces messages avant
+le routage vers les moteurs de synthèse, ce qui évite de modifier accidentellement
+le second moteur Dexed.
+
+Le contrôleur transmet également :
+
+- un message MIDI Active Sensing toutes les 300 ms ;
+- la position du joystick et de la modulation toutes les secondes.
+
+Cette resynchronisation permet de démarrer ou redémarrer les deux cartes dans
+n'importe quel ordre.
+
+## Commandes actuellement prises en charge
+
+| Commande physique | Fonction côté maître |
+| --- | --- |
+| Encodeur 1 | Cutoff du Dexed sélectionné |
+| CONTROL + encodeur 1 | Changement d'octave, de -4 à +4 |
+| Encodeur 2 | Résonance du Dexed sélectionné |
+| Encodeur 3 | Envoi vers la réverbération |
+| Encodeur 4 | Volume du Dexed sélectionné |
+| PLAY | Démarrage du séquenceur |
+| STOP | Arrêt du séquenceur |
+| RECORD | Activation ou désactivation de l'enregistrement |
+
+Chaque encodeur possède également sa propre branche d'affichage sur les OLED.
+
+## Compilation
+
+### Prérequis
+
+- Visual Studio Code avec l'extension PlatformIO, ou PlatformIO Core ;
+- le dépôt cloné avec ses bibliothèques incluses ;
+- les deux Teensy clairement identifiés avant le flash.
+
+Depuis la racine du dépôt :
 
 ```powershell
-# Master (PSRAM + capacitive touchscreen reference configuration)
+# Firmware du maître
 pio run -e totem_master
 
-# Keyboard/control-surface slave
+# Firmware du clavier/contrôleur
 pio run -d firmware_slave
 ```
 
-Generated files:
+Fichiers produits :
 
-- master: `.pio/build/totem_master/mdt_TOTEM-MASTER_1_9_925.hex`;
-- slave: `firmware_slave/.pio/build/teensy41/firmware.hex`.
-
-Do not flash the slave firmware on an unmodified stock LMN-3. Its pinout targets
-the fixed Totem Easy-Wire hardware documented in
-[`firmware_slave/docs/KEYBOARD.md`](firmware_slave/docs/KEYBOARD.md).
-
-## Runtime overview
-
-The slave starts in a local menu. Select **START DAW** to enable continuous MIDI
-scanning. Notes are sent on channel 1; panel controls use the private channel 16,
-which the master consumes before routing normal MIDI to the synth engines.
-USB MIDI and the 2 Mbaud Serial1 link are emitted in parallel. Hold the menu key
-(matrix Row 0 / Column 13) for 1.2 seconds to leave DAW mode safely; the firmware
-sends Note Off for every active note plus MIDI All Notes Off.
-
-The key scanner uses per-key 8 ms software debounce. OLED updates are disabled
-inside the normal playing scan so display traffic cannot delay note events.
-
-## Repository layout
-
-| Path | Purpose |
+| Carte | Fichier |
 | --- | --- |
-| `MicroDexed-touch/` | Master audio/UI firmware |
-| `firmware_slave/` | Keyboard and control-surface PlatformIO project |
-| `third-party/` | Pinned embedded libraries used by the master |
-| `addon/` | SD-card content and presets |
-| `release/` | Prebuilt firmware images |
-| `doc/`, `stl/` | Manuals, hardware references and enclosure files |
-| `docs/STATUS.md` | Current progress and next validation steps |
-| `CHANGELOG.md` | Project change history |
+| Maître | `.pio/build/totem_master/mdt_TOTEM-MASTER_1_9_925.hex` |
+| Contrôleur | `firmware_slave/.pio/build/teensy41/firmware.hex` |
 
-## Fixed keyboard hardware
+## Flash des deux Teensy
 
-The installed keyboard has one individual diode per switch. Software debounce
-handles contact bounce while the physical diodes permit normal polyphonic matrix
-scanning. The Totem wiring remains authoritative; see the keyboard document for
-the electrical and chord-validation procedure.
+Vérifier le port USB correspondant à chaque carte. Ne jamais déterminer la carte
+uniquement d'après l'ordre d'apparition des ports série.
 
-## Upstream MicroDexed-touch information
+```powershell
+# Maître
+pio run -e totem_master -t upload
 
-> NOTE: Microdexed-touch is capable of generating audio with a large dynamic range, the extremes of which can cause damage to loudspeakers or other components, and also to your hearing.
-> Please be specially careful when activating the MultiBand Compressor. Depending on it's settings, this easily can increase the perceived output loudness by 10x or even more.<br>
-> Set the volume **on your amplifier to zero** and then increase the volume in slow steps, to avoid taking any risk hurting your ears or your equipment.
+# Contrôleur
+pio run -d firmware_slave -t upload
+```
 
-# MicroDexed-touch
+Les deux versions doivent être flashées ensemble, car elles partagent le même
+contrat MIDI interne.
 
-<br><p>
-<img src="https://codeberg.org/positionhigh/MicroDexed-touch/raw/branch/main/doc/Capacitive_Touch/mdt_capacitive_touch.png" >
-<br>
-(SLA PRINTED ENCLOSURE, DISPLAY SIZE LEFT: 2.8", MIDDLE: 2,8" and RIGHT: 3.2")
-<br><p>
-<img src="https://codeberg.org/positionhigh/MicroDexed-touch/raw/branch/main/doc/Capacitive_Touch/pcb28-32.jpg" >
-<br>
-(PCB BASED FRONT/BACK PANEL, DISPLAY SIZE LEFT 2.8" and RIGHT 3.2")
-<br><p>
-## This is MicroDexed with TFT Touch Display, graphic UI and sequencer
+## Utilisation
 
-### This build requires a Teensy 4.1,  PCM5102A Audio Board, 320x240 ILI9341 SPI Display with Capacitive Touchscreen and a PSRAM Chip for custom samples.
-<p>
+1. Mettre les deux cartes sous tension avec le joystick relâché et centré.
+2. Attendre l'affichage du menu sur les deux OLED du contrôleur.
+3. Sélectionner **START DAW** avec l'encodeur 3.
+4. Valider avec le bouton de menu prévu dans la matrice.
+5. Jouer et vérifier que chaque pression produit une Note On puis une Note Off.
+6. Pour quitter le mode DAW, maintenir le bouton de menu pendant 1,2 seconde.
 
-MicroDexed started as a Teensy based, 6-operator-FM-synthesizer. The first generation is still maintained at: [https://codeberg.org/dcoredump/MicroDexed](https://codeberg.org/dcoredump/MicroDexed)
+En quittant le mode DAW, le contrôleur libère toutes les notes suivies et envoie
+MIDI All Notes Off afin d'éviter les notes bloquées.
 
-Compared to the first generation, MicroDexed-touch offers a lot of new features/improvements:
+## Protections du clavier
 
-* "Large" Graphical Interface, view and edit multiple Parameters in one Screen
+- anti-rebond logiciel indépendant de 8 ms pour chaque touche ;
+- suivi explicite de l'état des notes ;
+- Note On et Note Off séparés ;
+- All Notes Off lors d'un changement de mode ;
+- calibration du centre du joystick au démarrage ;
+- zone morte autour du centre du joystick ;
+- absence de mise à jour OLED dans la section critique du scan musical ;
+- conservation de la sentinelle matérielle `DUMMY = 31` ;
+- diodes individuelles permettant les accords polyphoniques normaux.
 
-* Use external MIDI gear over USB or Mini TRS Jacks (DIN MIDI with adaptor) from 2 x 16 MIDI Channels in the Sequencer
+## Vérification matérielle recommandée
 
-* Map MIDI CC to external MIDI Devices to control Input/Parameters
+Après chaque flash important :
 
-* Global plate reverb, 2 global delay effects (500ms, with added PSRAM chip 60 seconds or even more)
+1. tester toutes les touches individuellement ;
+2. tester plusieurs accords de trois et quatre notes ;
+3. vérifier les quatre encodeurs dans les deux directions ;
+4. tester PLAY, STOP et RECORD ;
+5. vérifier le retour du pitch bend au centre exact ;
+6. redémarrer le maître seul et contrôler la resynchronisation en moins d'une
+   seconde ;
+7. vérifier qu'aucune note ne reste active après la sortie du mode DAW.
 
-* Loading, playing and editing multi-sampled instruments or layered instruments in a "live" mode or played by the sequencer. Auto detection sample zones but also can be edited manually. This is early work in progress and currently not stable when using pitch shifting and polyphony
+La procédure complète est maintenue dans [`docs/STATUS.md`](docs/STATUS.md).
 
-* 2 instances of "Virtual Analog" Monosynths with one OSC, PWM, Multimode Filter and Noise. A lot of useful new sound possibilities.
+## Organisation du dépôt
 
-* 8 voice polyphonic Oscillator, based on the code of Mutable Instruments - Braids. No wavetables but added individual envelopes and multimode filters for all voices
- 
-* Much improved Sequencer with 8 Tracks, 16 Step Patterns, 16 Step Pattern Chains, up to 16384 Song Steps, Arpeggiator with 1/8 - 1/64 Steps, Arp Patterns including Euclidean settings, Pitched Drum- and Instrument Sample playback
+| Chemin | Contenu |
+| --- | --- |
+| `MicroDexed-touch/` | Firmware du maître et moteur audio |
+| `firmware_slave/` | Firmware PlatformIO du clavier/contrôleur |
+| `docs/` | Architecture, suivi et documentation générale |
+| `third-party/` | Bibliothèques embarquées utilisées par le maître |
+| `addon/` | Contenu et presets pour la carte SD |
+| `release/` | Images de firmware publiées |
+| `doc/` | Documents historiques et références amont |
+| `stl/` | Fichiers liés au boîtier et à l'impression 3D |
 
-* The sequencer can also play chords of various types, stacked up to 7 notes, using only a single sequencer track
+## Dépannage rapide
 
-* In addition to the chain based Sequencer there is second sequencing tool: LIVE SEQUENCER
+### Les OLED fonctionnent mais aucun son ne sort
 
-* LIVE SEQUENCER offers 12 tracks for recording up to 4 patterns each, including a Song mode with pattern muting
+- vérifier que **START DAW** a été sélectionné ;
+- vérifier que le maître utilise bien le firmware `totem_master` ;
+- contrôler la masse commune et la liaison Serial1 ;
+- tester la sortie USB MIDI du contrôleur pour séparer le clavier du maître.
 
-* Both sequencers do work together and are fully synced
+### Une note reste bloquée
 
-* Global Mixer View with all Channels
+- quitter le mode DAW pour déclencher All Notes Off ;
+- tester la coordonnée concernée dans le mode de diagnostic matériel ;
+- rechercher un événement `DOWN` sans événement `UP` correspondant.
 
-* Multiband Master Compressor with 4 bands
+### Le pitch varie lorsque le joystick est relâché
 
-* Sample Management from SD-CARD and PSRAM, samples can be loaded from SD-CARD to PSRAM during runtime.
+- redémarrer sans toucher au joystick ;
+- examiner sa valeur dans le mode de diagnostic ;
+- vérifier mécaniquement son retour au centre.
 
-* Touch Mute Matrix for live / realtime performance
+### Un accord produit une note supplémentaire
 
-* Tracker View (Editor) - work in progress
+Chaque touche possède une diode. Vérifier en priorité son orientation, une
+soudure en pont ou une erreur de continuité sur les lignes et colonnes concernées.
 
-* Track Print/Recording - work in progress
+## Sources de référence
 
-* Remote control in web-based 1:1 UI with added features (filemanager,filetransfer, screenshots etc.) Work in progress - connected to PC via Teensy MicroUSB Connector
+- configuration du maître : [`platformio.ini`](platformio.ini) ;
+- configuration du contrôleur :
+  [`firmware_slave/platformio.ini`](firmware_slave/platformio.ini) ;
+- broches et codes de la matrice :
+  [`firmware_slave/src/slave/config.h`](firmware_slave/src/slave/config.h) ;
+- comportement du contrôleur :
+  [`firmware_slave/src/main.cpp`](firmware_slave/src/main.cpp).
 
-[https://www.youtube.com/watch?v=AkmqZVpW2Vg
-](https://www.youtube.com/watch?v=AkmqZVpW2Vg)
-by Floyd Steinberg
-<br>
-<p>
+## Projet amont et licences
 
-[Part1/2](https://www.youtube.com/watch?v=v6thf0vhRxU)
-by fellpower (german language)
+Le firmware maître est basé sur
+[MicroDexed-touch](https://codeberg.org/positionhigh/MicroDexed-touch), lui-même
+issu des moteurs Dexed/MSFA. MicroDexed est distribué sous licence GPL v3 ; le
+composant MSFA conserve sa licence Apache 2.0. Les bibliothèques tierces gardent
+leurs licences respectives dans `third-party/`.
 
-[Part2/2](https://www.youtube.com/watch?v=wfSquKaAqik)
-by fellpower (german language)
-
-### YouTube playlist about the development:
-[https://www.youtube.com/playlist?list=PLHTypoMU1QoGOXPli8bjR6MknPiQpubHl
-](https://www.youtube.com/playlist?list=PLHTypoMU1QoGOXPli8bjR6MknPiQpubHl)
-
-## If you want to donate to this project, please check out this link:
-
-<a href="https://liberapay.com/positionhigh/donate"><img alt="Donate using Liberapay" src="https://liberapay.com/assets/widgets/donate.svg"></a>
-
-### User Chat groups
-
-[https://discord.gg/XCYk5P8GzF](https://discord.gg/XCYk5P8GzF)
-
-[https://matrix.to/#/#microdexed:matrix.org](https://matrix.to/#/#microdexed:matrix.org)
-
-### PCB is available from PCBWAY
-
-If you register and pay as a new user at PCBWAY with this Invite link, you should get $5 "New User Free Credit" - so you can order 5 PCB pieces for "free", except shipping and customs cost etc.
-    
-[https://www.pcbway.com/setinvite.aspx?inviteid=565384](https://www.pcbway.com/setinvite.aspx?inviteid=565384)
-<br>
-
-[MDT Product Page on PCBWAY](https://www.pcbway.com/project/shareproject/MicroDexed_Capacitive_Touch_64970fee.html)
-<br>
-
-[MDTX Product Page on PCBWAY](https://www.pcbway.com/project/shareproject/[MDTX]_MicroDexed_Extended_Edition_2810710b.html)
-<br>
-
-<a href="https://www.pcbway.com/project/shareproject/MicroDexed_Capacitive_Touch_64970fee.html"><img src="https://www.pcbway.com/project/img/images/frompcbway-1220.png" alt="PCB from PCBWay" /></a>
-
-<br>
-<p>
-
-## WIKI
-
-Installation / BOM / Compile Instructions / 3D printer files / FAQ / Changelog / News / Troubleshooting etc.
-<br>
-[https://codeberg.org/positionhigh/MicroDexed-touch/wiki/?action=_pages](https://codeberg.org/positionhigh/MicroDexed-touch/wiki/?action=_pages)
-
-## License
-
-This is a port of the original Dexed/msfa engine (see https://github.com/asb2m10/dexed and https://github.com/google/music-synthesizer-for-android) to be used on a ~~Teensy-3.6 or~~ Teensy-4.1.
-
-MicroDexed is licensed on the GPL v3. The msfa component (acronym for music synthesizer for android, see https://github.com/google/music-synthesizer-for-android) stays on the Apache 2.0 license to able to collaborate between projects.
-
-## Buttons / Encoders
-
-A quick guide how the push Encoders are working:
-
-Encoder left will be referred to as ENC_L and encoder right will be referred to as ENC_R.
-
-[SHORT PUSH] means a simple, momentary push on the encoder.
-
-[LONG PUSH] means a push and hold down of the encoder for about 2 seconds.
-
-Usually [SHORT PUSH] ENC_L brings you back to the main menu or closer to the main menu one step.
-
-Usually [SHORT PUSH] ENC_R selects or confirms an input/menu item/goes deeper into this item.
-
-In microsynth and in dexed voice page, [LONG PUSH] ENC_R, switches between the 2 Instances.
-
-In Menus that need 2 Encoders for naviation, ENC_R controls Y movement and ENC_L controls X movement (for example in Song mode)
-
-[LONG PUSH] ENC_L starts and stops the sequencer in most pages.
- 
-## MDT MANUAL AND BUILD GUIDE
-
-https://codeberg.org/positionhigh/MicroDexed-touch/raw/branch/main/doc/MicroDexed-touch-manual.pdf
-
-## CONTRIBUTING
-
-This project lives from the contributions of C++ developers, testers, reviewers. Please check https://codeberg.org/positionhigh/MicroDexed-touch/issues to help in open topics or add your own Issue or Feature Request.
-
-## SURVEY / POLL: Let us know what you want to see (manufacturing/building MDT)
-[https://www.supersurvey.com/poll4335406x48364DD1-136](https://www.supersurvey.com/poll4335406x48364DD1-136)
-
-## SURVEY / POLL 08/2024 feature requests:
-[https://qvgopz6on.supersurvey.com/](https://qvgopz6on.supersurvey.com/)
+Le manuel et les informations de construction du projet amont restent disponibles
+sur le [wiki MicroDexed-touch](https://codeberg.org/positionhigh/MicroDexed-touch/wiki/).
